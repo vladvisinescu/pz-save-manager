@@ -165,7 +165,8 @@ function B:layoutDetails()
 end
 
 function B:updateAppearance(save,retrying)
-    if not retrying then self.appearanceRetry=nil end
+    local started=getTimestampMs()
+    if not retrying then self.appearanceRetry=nil;self.appearanceStarted=started end
     self.hasAppearance=false
     self.appearanceReason=nil
     if self.avatar then self.avatar:setVisible(false) end
@@ -175,16 +176,19 @@ function B:updateAppearance(save,retrying)
         self.appearanceReason="Enable Save Manager in this save's mods, then play and save to capture an outfit"
         return
     end
-    local snapshot=SaveManagerAppearanceStore.read(save)
+    local snapshot=retrying and self.appearanceRetry and self.appearanceRetry.snapshot or SaveManagerAppearanceStore.read(save)
+    local readMs=getTimestampMs()-started
     if not snapshot then
         self.appearanceReason="Character preview available after playing and saving"
         return
     end
-    local avatar,reason,pending=SaveManagerAppearance.widget(save,snapshot,SaveManagerAppearanceStore.loadedIDs(),
-        12,12,200,350,self.avatar)
+    local warm=SaveManagerPreviewWarmup and SaveManagerPreviewWarmup.peek(MainScreen.instance)
+    local avatar,reason,pending,assets=SaveManagerAppearance.widget(save,snapshot,SaveManagerAppearanceStore.loadedIDs(),
+        12,12,200,350,self.avatar or warm)
     if pending then
-        self.appearanceRetry=self.appearanceRetry or {save=save,remaining=20}
-        self.appearanceRetry.at=getTimestamp()+1
+        self.appearanceRetry=self.appearanceRetry or {save=save,snapshot=snapshot,deadline=started+20000}
+        self.appearanceRetry.assets=assets
+        self.appearanceRetry.at=getTimestampMs()+100
     else self.appearanceRetry=nil end
     if not avatar then
         self.appearanceReason=pending and "Character preview loading; showing thumbnail" or
@@ -192,6 +196,7 @@ function B:updateAppearance(save,retrying)
         return
     end
     if not self.avatar then
+        if SaveManagerPreviewWarmup then SaveManagerPreviewWarmup.adopt(MainScreen.instance,avatar) end
         self.avatar=avatar
         self.infoPanel:addChild(avatar)
         avatar.browser=self
@@ -219,6 +224,8 @@ function B:updateAppearance(save,retrying)
     end
     self.hasAppearance=true
     avatar:setVisible(true)
+    local done=getTimestampMs()
+    print(string.format("[SaveManager] Preview prepared: cache/read=%dms, build=%dms, Lua wait=%dms",readMs,done-started-readMs,done-(self.appearanceStarted or started)))
 end
 
 function B:close()
@@ -267,15 +274,24 @@ function B.drawSave(list, y, row)
     list:drawRectBorder(0, y, list.width, list.itemheight, 0.25, 0.6, 0.6, 0.6)
     return y + list.itemheight
 end
--- Clothing XML loads asynchronously. Retry only the current selection, at most
--- once a second for twenty seconds, then leave the thumbnail available.
+-- Poll XML readiness without re-reading captures or rebuilding descriptors.
+-- Native model/texture rendering follows submission and is not timed here.
 function B:retryAppearance(save)
     local retry=self.appearanceRetry
     if not retry then return end
     if retry.save~=save then self.appearanceRetry=nil;return end
-    if retry.remaining<=0 then self.appearanceRetry=nil;return end
-    if getTimestamp()<retry.at then return end
-    retry.remaining=retry.remaining-1
+    local now=getTimestampMs()
+    if now>=retry.deadline then
+        self.appearanceRetry=nil
+        self.appearanceReason="Character preview unavailable; showing thumbnail"
+        return
+    end
+    if now<retry.at then return end
+    retry.at=now+100
+    for _,asset in ipairs(retry.assets or {}) do
+        local ok,ready=pcall(function() return asset:isReady() end)
+        if not ok or not ready then return end
+    end
     self:updateAppearance(save,true)
     self:layoutDetails()
 end

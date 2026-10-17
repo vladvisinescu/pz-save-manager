@@ -142,8 +142,9 @@ end
 local widget=assert(P.widget(save,snapshot,{},12,12,230,420))
 assert(widget.animCombo==nil and allocations==1)
 local previous=widget.descriptor
+local previousDescriptors=constructed
 assert(P.widget(save,snapshot,{},12,12,240,440,widget)==widget)
-assert(allocations==1 and widget.descriptor~=previous)
+assert(allocations==1 and widget.descriptor==previous and constructed==previousDescriptors)
 assert(widget.avatarPanel.Width<=widget.Width and widget.avatarPanel.Height<=widget.Height)
 assert(P.widget(save,snapshot,{'ClothingMod'},12,12,240,440,widget)==widget)
 assert(allocations==1)

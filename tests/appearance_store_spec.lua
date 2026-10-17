@@ -43,7 +43,9 @@ getFileWriter=function(path,create,append)
     end,close=function() closed=closed+1 end}
 end
 local readFailure=false
+local reads=0
 getFileReader=function(path,create)
+    reads=reads+1
     assert(create==false)
     local stored=disk[path]
     if not stored then return nil end
@@ -59,6 +61,12 @@ local activeMods={getMods=function() return {contains=function(_,id) assert(id==
 local save={folder=folder,metadataDate=date,activeMods=activeMods}
 assert(S.write(folder,snapshot))
 assert(S.read(save).forename=='Ada')
+local firstReads=reads
+local first=S.read(save)
+assert(S.read(save)==first and reads==firstReads, 'Decoded captures should be reused without disk reads')
+S.clearCache(folder)
+assert(S.read(save) and reads==firstReads+1)
+
 enabled=false
 assert(not S.enabledForSave(save) and not S.read(save), 'Global availability must not bypass the save mod list')
 enabled=true
@@ -67,6 +75,7 @@ assert(not S.enabledForSave({}) and not S.enabledForSave(nil))
 assert(not S.enabledForSave({activeMods={getMods=function() error('unreadable mod list') end}}))
 assert(not S.read({folder=folder,metadataDate='changed',activeMods=activeMods}))
 local before=closed
+S.clearCache()
 readFailure=true;assert(not S.read(save) and closed==before+1);readFailure=false
 writeFailure=true;assert(not S.write(folder,snapshot) and closed==before+2);writeFailure=false
 assert(not S.read(save),'A partial write must never become a preview')
@@ -121,4 +130,16 @@ callbacks.start()
 assert(disk[S.path(windowsFolder)][1]=='UNAVAILABLE')
 callbacks.save()
 assert(S.read({folder=windowsFolder,metadataDate=date,activeMods=activeMods}).forename=='Ada')
+-- Four decoded captures at most; least-recently-used records are evicted.
+S.clearCache()
+local windowsSave={folder=windowsFolder,metadataDate=date,activeMods=activeMods}
+assert(S.read(windowsSave))
+for i=1,4 do
+    local f='Sandbox/Cache'..i
+    local captured=copy(snapshot);captured.folder=f
+    assert(S.write(f,captured))
+    assert(S.read({folder=f,metadataDate=date,activeMods=activeMods}))
+end
+local beforeRead=reads
+assert(S.read(windowsSave) and reads==beforeRead+1, 'Oldest decoded capture must be evicted')
 print('Appearance persistence, invalidation, bounds, corruption and cross-save isolation checks passed')

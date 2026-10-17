@@ -7,6 +7,8 @@ dofile('42/media/lua/client/SaveManager/UI.lua')
 dofile('42/media/lua/client/SaveManager/Browser.lua')
 require = realRequire
 local B = SaveManagerBrowser
+local now=0
+getTimestampMs=function() return now end
 local invalidated={}
 local inventoryInvalidated={}
 SaveManagerInventoryStore={write=function(folder,snapshot)
@@ -229,24 +231,28 @@ preview:updateAppearance(save);assert(preview.hasAppearance)
 cached=nil;preview:updateAppearance(save);assert(not preview.hasAppearance and not avatar.visible)
 cached=snapshot;SaveManagerAppearance.widget=function() return nil end
 preview:updateAppearance(save);assert(not preview.hasAppearance and preview.appearanceReason:find('thumbnail'))
--- Cold-start assets must recover without reselecting or loading a world.
-local now,calls,loading=100,0,true
-getTimestamp=function() return now end
+-- Fast readiness polling must not rebuild or reread pending outfits.
+local calls,reads,loading=0,0,true
+now=100000
+SaveManagerAppearanceStore.read=function() reads=reads+1;return cached end
 preview.layoutDetails=function() end
-SaveManagerAppearance.widget=function()
+local asset={isReady=function() return not loading end}
+SaveManagerAppearance={widget=function()
     calls=calls+1
-    if loading then return nil,'loading',true end
+    if loading then return nil,'loading',true,{asset} end
     return avatar
-end
+end}
 preview:updateAppearance(save)
-assert(not preview.hasAppearance and preview.appearanceRetry.remaining==20)
-preview:retryAppearance(save);assert(calls==1, 'Do not retry each frame')
-now=101;preview:retryAppearance(save);assert(calls==2 and preview.appearanceRetry.remaining==19)
-loading=false;now=102;preview:retryAppearance(save)
-assert(preview.hasAppearance and preview.appearanceRetry==nil)
+assert(not preview.hasAppearance and preview.appearanceRetry.deadline==120000)
+preview:retryAppearance(save);assert(calls==1 and reads==1)
+now=100100;preview:retryAppearance(save)
+assert(calls==1 and reads==1, 'Pending assets must only be polled, not rebuilt')
+loading=false;now=100200;preview:retryAppearance(save)
+assert(calls==2 and reads==1 and preview.hasAppearance and preview.appearanceRetry==nil)
 loading=true;preview:updateAppearance(save)
-for i=1,25 do now=now+1;preview:retryAppearance(save) end
-assert(preview.appearanceRetry==nil and calls==24, 'Retries must stop after twenty attempts')
+for i=1,25 do now=now+1000;preview:retryAppearance(save) end
+assert(preview.appearanceRetry==nil and calls==3, 'Readiness polling must stop after twenty seconds')
+assert(not preview.appearanceReason:find('loading'), 'Timeout must not keep claiming loading continues')
 preview:updateAppearance(save)
 local before=calls
 preview:retryAppearance({folder='Sandbox/Other'})

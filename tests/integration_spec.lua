@@ -2,6 +2,8 @@ local realRequire=require
 require=function() end
 isDemo=function() return false end
 local keyHandler,modsHandler
+local cacheCleared=0
+SaveManagerAppearanceStore={clearCache=function() cacheCleared=cacheCleared+1 end}
 LoadGameScreen={OnKeyPressed=function() end}
 Events={
     OnKeyPressed={Remove=function() end,Add=function(fn) keyHandler=fn end},
@@ -14,8 +16,11 @@ local load,tutorial=option(),option()
 local menuCalls={}
 local nativeScreen={}
 local created=0
+local rendered,warmed=0,0
+SaveManagerPreviewWarmup={tick=function() warmed=warmed+1 end}
 MainScreen={
     instantiate=function() end,
+    prerender=function() rendered=rendered+1 end,
     onMenuItemMouseDownMainMenu=function(item) menuCalls[#menuCalls+1]={item=item,screen=MainScreen.instance.loadScreen} end,
     onGainJoypadFocus=function(self)
         self.joypadButtonsY={{load},{tutorial}};self.joypadIndexY=2
@@ -36,6 +41,7 @@ dofile('42/media/lua/client/SaveManager/Integration.lua')
 require=realRequire
 local m=setmetatable({loadOption=load,loadScreen=nativeScreen,width=1280,height=800}, {__index=MainScreen})
 m:instantiate()
+m:prerender();assert(rendered==1 and warmed==1)
 assert(m.defaultJoypadOption==load and load.visible)
 m:onGainJoypadFocus({})
 assert(m.joypadButtons[m.joypadIndexY]~=nil)
@@ -69,6 +75,7 @@ assert(resized==1, 'Hidden browser must receive resolution changes')
 m.loadScreen=browser;m:onResolutionChange()
 assert(resized==2, 'Active browser must resize once')
 MainScreen.instance=m;modsHandler()
+assert(cacheCleared==1, "Mod changes must invalidate decoded appearances")
 assert(browser.detailSave==nil and save.checked==nil and save.mapsAvailable==nil)
 assert(save.problem==nil and save.unavailable==nil)
 local routed

@@ -82,7 +82,24 @@ function S.loadedIDs()
     return ok and ids or nil
 end
 
+-- A small LRU of decoded captures, never native models or live players.
+local cache,clock={},0
+function S.clearCache(folder)
+    if folder then cache[folder]=nil else cache={} end
+end
+local function remember(folder,snapshot)
+    clock=clock+1
+    cache[folder]={snapshot=snapshot,used=clock}
+    local count,oldest,age=0,nil,math.huge
+    for key,entry in pairs(cache) do
+        count=count+1
+        if entry.used<age then oldest,age=key,entry.used end
+    end
+    if count>4 then cache[oldest]=nil end
+end
+
 function S.write(folder,snapshot)
+    S.clearCache(folder)
     local path=S.path(folder)
     if not path then return false end
     local lines=snapshot and S.encode(snapshot) or {"UNAVAILABLE"}
@@ -106,9 +123,15 @@ function S.enabledForSave(save)
 end
 
 function S.read(save)
-    if not S.enabledForSave(save) then return nil end
+    if not S.enabledForSave(save) then S.clearCache(save and save.folder);return nil end
     local path=save and S.path(save.folder)
     if not path then return nil end
+    local entry=cache[save.folder]
+    if entry and entry.snapshot.build==getCore():getVersion() and entry.snapshot.saveDate==save.metadataDate then
+        clock=clock+1;entry.used=clock
+        return entry.snapshot
+    end
+    cache[save.folder]=nil
     local reader
     local ok,result=pcall(function()
         reader=getFileReader(path,false)
@@ -130,7 +153,8 @@ function S.read(save)
         return snapshot
     end)
     local closed=not reader or pcall(function() reader:close() end)
-    return ok and closed and result or nil
+    if ok and closed and result then remember(save.folder,result);return result end
+    return nil
 end
 
 local function currentFolder()

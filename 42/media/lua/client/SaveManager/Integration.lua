@@ -1,5 +1,6 @@
 require "OptionScreens/MainScreen"
 require "SaveManager/Browser"
+require "SaveManager/PreviewWarmup"
 if isDemo() then return end
 
 local nativeMenu = MainScreen.onMenuItemMouseDownMainMenu
@@ -38,6 +39,12 @@ function MainScreen:instantiate()
     self.defaultJoypadOption = self.loadOption
 end
 
+local mainPrerender=MainScreen.prerender
+function MainScreen:prerender()
+    mainPrerender(self)
+    SaveManagerPreviewWarmup.tick(self)
+end
+
 local resolutionChange = MainScreen.onResolutionChange
 function MainScreen:onResolutionChange(oldw, oldh, neww, newh)
     resolutionChange(self, oldw, oldh, neww, newh)
@@ -48,6 +55,8 @@ function MainScreen:onResolutionChange(oldw, oldh, neww, newh)
 end
 
 Events.OnModsModified.Add(function()
+    SaveManagerAppearanceStore.clearCache()
+    if MainScreen.instance then MainScreen.instance.saveManagerWarmup=nil end
     local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser
     if not browser then return end
     browser.detailSave = nil

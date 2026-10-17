@@ -62,7 +62,7 @@ end
 function P.descriptor(save, snapshot, loadedIDs)
     local valid, reason = P.validate(save, snapshot, loadedIDs)
     if not valid then return nil, reason end
-    local pending,skipped=false,{}
+    local pending,skipped,pendingAssets=false,{},{}
     local ok, result = pcall(function()
         -- Avoid registering a survivor in the world's descriptor map.
         local desc = SurvivorDesc.new(false)
@@ -74,16 +74,17 @@ function P.descriptor(save, snapshot, loadedIDs)
             -- Item factories resolve installed scripts; missing, unsupported or
             -- not-ready visuals never get attached to the preview descriptor.
             local fullType=type(value)=="string" and value:match(";type=([%w_]+%.[%w_]+);") or "unknown"
-            local function skip(reason,waiting)
+            local function skip(reason,waiting,asset)
                 skipped[#skipped+1]=fullType.."="..reason
                 pending=pending or waiting or false
+                if waiting and asset then pendingAssets[#pendingAssets+1]=asset end
             end
             local restored=pcall(function()
                 if not supportedVisual(value) then skip("unsupported");return end
                 local script=getScriptManager():FindItem(fullType)
                 if not script then skip("missing script");return end
                 local asset=script.getClothingItemAsset and script:getClothingItemAsset()
-                if asset and not asset:isReady() then skip("asset loading",true);return end
+                if asset and not asset:isReady() then skip("asset loading",true,asset);return end
                 local item=ItemVisual.createLastStandItem(value)
                 if not item then skip("item unavailable");return end
                 local bodyLocation=item:IsInventoryContainer() and item:canBeEquipped() or item:getBodyLocation()
@@ -92,7 +93,7 @@ function P.descriptor(save, snapshot, loadedIDs)
                 if locations[location] then return end
                 local asset=item:getVisual():getClothingItem()
                 if not asset then skip("missing clothing asset");return end
-                if not asset:isReady() then skip("asset loading",true);return end
+                if not asset:isReady() then skip("asset loading",true,asset);return end
                 desc:setWornItem(bodyLocation,item)
                 locations[location]=true
             end)
@@ -106,13 +107,16 @@ function P.descriptor(save, snapshot, loadedIDs)
         if report~="" then print("[SaveManager] Preview clothing: "..report) end
         P.lastSkipped=report
     end
-    return result,nil,pending
+    return result,nil,pending,pendingAssets
 end
 
 function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
-    local desc, reason, pending = P.descriptor(save, snapshot, loadedIDs)
+    local desc,reason,pending,pendingAssets
+    if existing and existing.saveManagerSnapshot==snapshot and P.validate(save,snapshot,loadedIDs) then
+        desc=existing.saveManagerDescriptor
+    else desc,reason,pending,pendingAssets=P.descriptor(save,snapshot,loadedIDs) end
     if not desc then return nil, reason end
-    if pending then return nil,"Appearance loading: use thumbnail",true end
+    if pending then return nil,"Appearance loading: use thumbnail",true,pendingAssets end
     local ok, widget = pcall(function()
         require "OptionScreens/CharacterCreationAvatar"
         -- UI3DModel registers an outfit listener with the engine. Reuse this
@@ -135,7 +139,9 @@ function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
         P.resize(model,x,y,width,height)
         model.avatarPanel:setDirection(IsoDirections.SE)
         model.avatarPanel:setDoRandomExtAnimations(false)
-        model:setSurvivorDesc(desc)
+        if model.saveManagerDescriptor~=desc then model:setSurvivorDesc(desc) end
+        model.saveManagerDescriptor=desc
+        model.saveManagerSnapshot=snapshot
         if SaveManagerPreviewMotion then SaveManagerPreviewMotion.apply(model,save) end
         return model
     end)
