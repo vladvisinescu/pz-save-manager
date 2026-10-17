@@ -46,8 +46,8 @@ function P:prerender()
     local line=self.layoutLine
     U.clipped(self,"Last captured inventory",10,7,self.width-20,UIFont.Small,0.66,0.74,0.68)
     if not self.snapshot then
-        U.clipped(self,"Available after playing",10,self.top+8,self.width-20,UIFont.Small,0.49,0.57,0.51)
-        U.clipped(self,"and saving with Save Manager",10,self.top+line+12,self.width-20,UIFont.Small,0.49,0.57,0.51)
+        U.clipped(self,self.captureDisabled and "Enable Save Manager in this" or "Available after playing",10,self.top+8,self.width-20,UIFont.Small,0.49,0.57,0.51)
+        U.clipped(self,self.captureDisabled and "save’s mods, then play and save" or "and saving with Save Manager",10,self.top+line+12,self.width-20,UIFont.Small,0.49,0.57,0.51)
         return
     end
     self:setStencilRect(6,self.top,self.width-12,self.viewport)

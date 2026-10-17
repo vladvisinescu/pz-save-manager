@@ -54,10 +54,18 @@ getFileReader=function(path,create)
     end,close=function() closed=closed+1 end}
 end
 getCore=function() return {getVersion=function() return build end} end
-local save={folder=folder,metadataDate=date}
+local enabled=true
+local activeMods={getMods=function() return {contains=function(_,id) assert(id=='PZSaveManager');return enabled end} end}
+local save={folder=folder,metadataDate=date,activeMods=activeMods}
 assert(S.write(folder,snapshot))
 assert(S.read(save).forename=='Ada')
-assert(not S.read({folder=folder,metadataDate='changed'}))
+enabled=false
+assert(not S.enabledForSave(save) and not S.read(save), 'Global availability must not bypass the save mod list')
+enabled=true
+assert(S.read(save), 'Valid captures may be used when the save enables Save Manager')
+assert(not S.enabledForSave({}) and not S.enabledForSave(nil))
+assert(not S.enabledForSave({activeMods={getMods=function() error('unreadable mod list') end}}))
+assert(not S.read({folder=folder,metadataDate='changed',activeMods=activeMods}))
 local before=closed
 readFailure=true;assert(not S.read(save) and closed==before+1);readFailure=false
 writeFailure=true;assert(not S.write(folder,snapshot) and closed==before+2);writeFailure=false
@@ -112,5 +120,5 @@ P.validate=dofile('42/media/lua/client/SaveManager/Appearance.lua').validate
 callbacks.start()
 assert(disk[S.path(windowsFolder)][1]=='UNAVAILABLE')
 callbacks.save()
-assert(S.read({folder=windowsFolder,metadataDate=date}).forename=='Ada')
+assert(S.read({folder=windowsFolder,metadataDate=date,activeMods=activeMods}).forename=='Ada')
 print('Appearance persistence, invalidation, bounds, corruption and cross-save isolation checks passed')

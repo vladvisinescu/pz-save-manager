@@ -169,13 +169,15 @@ function B:updateAppearance(save,retrying)
     self.hasAppearance=false
     self.appearanceReason=nil
     if self.avatar then self.avatar:setVisible(false) end
-    local snapshot=SaveManagerAppearanceStore.read(save)
     if save.problem then return end
+    if not SaveManagerAppearanceStore.enabledForSave(save) then
+        self.appearanceRetry=nil
+        self.appearanceReason="Enable Save Manager in this save's mods, then play and save to capture an outfit"
+        return
+    end
+    local snapshot=SaveManagerAppearanceStore.read(save)
     if not snapshot then
-        local enabled=save.activeMods==nil
-        pcall(function() enabled=save.activeMods:getMods():contains("PZSaveManager") end)
-        self.appearanceReason=enabled and "Character preview available after playing and saving" or
-            "Enable Save Manager in this save's mods to capture an outfit"
+        self.appearanceReason="Character preview available after playing and saving"
         return
     end
     local avatar,reason,pending=SaveManagerAppearance.widget(save,snapshot,SaveManagerAppearanceStore.loadedIDs(),
@@ -300,6 +302,7 @@ function B:drawDetails(panel)
         self.preview = getTextureFromSaveDir("thumb.png", save.folder)
         self:updateAppearance(save)
         if self.inventoryPanel then
+            self.inventoryPanel.captureDisabled=not SaveManagerAppearanceStore.enabledForSave(save)
             self.inventoryPanel:setSnapshot(not save.problem and SaveManagerInventoryStore.read(save) or nil)
         end
         self:layoutDetails()

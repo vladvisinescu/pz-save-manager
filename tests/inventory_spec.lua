@@ -3,7 +3,7 @@ require=function() end
 local callbacks={}
 Events={OnGameStart={Add=function(fn) callbacks.start=fn end},OnPostSave={Add=function(fn) callbacks.save=fn end}}
 local I=dofile('42/media/lua/client/SaveManager/Inventory.lua')
-SaveManagerAppearanceStore={path=function(folder)
+SaveManagerAppearanceStore={enabledForSave=function(save) return save and save.captureEnabled~=false end,path=function(folder)
     if type(folder)~='string' or folder=='' then return nil end
     local n=0;for j=1,#folder do n=(n*33+folder:byte(j))%4294967296 end
     return string.format('SaveManager/Appearance/%08x.txt',n)
@@ -125,6 +125,10 @@ getFileReader=function(path)
 end
 getCore=function() return {getVersion=function() return build end} end
 assert(S.write(folder,capture) and S.read(save))
+save.captureEnabled=false
+assert(not S.read(save), 'A disabled save must not display its old inventory capture')
+save.captureEnabled=true
+assert(S.read(save))
 local before=closed
 readFailure=true;assert(not S.read(save) and closed==before+1);readFailure=false
 writeFailure=true;assert(not S.write(folder,capture));writeFailure=false

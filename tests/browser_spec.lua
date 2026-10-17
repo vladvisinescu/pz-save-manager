@@ -209,6 +209,7 @@ built:keyboard(Keyboard.KEY_E);assert(rotations==0)
 -- Prefer the model automatically, ignoring legacy thumbnail preferences.
 local snapshot={}
 local cached=snapshot
+SaveManagerAppearanceStore.enabledForSave=function(save) return save.captureEnabled~=false end
 SaveManagerAppearanceStore.read=function() return cached end
 SaveManagerAppearanceStore.loadedIDs=function() return {} end
 SaveManagerAppearanceStore.readView=function() error('Legacy preferences must be ignored') end
@@ -219,6 +220,12 @@ SaveManagerAppearance={widget=function(_,value,_,_,_,_,_,existing)
 end}
 local save={folder='Sandbox/A'}
 preview:updateAppearance(save);assert(preview.hasAppearance and avatar.visible)
+save.captureEnabled=false
+preview:updateAppearance(save)
+assert(not preview.hasAppearance and not avatar.visible and preview.appearanceReason:find("this save's mods"))
+assert(not preview.appearanceRetry, 'Disabled capture must never schedule renderer retries')
+save.captureEnabled=true
+preview:updateAppearance(save);assert(preview.hasAppearance)
 cached=nil;preview:updateAppearance(save);assert(not preview.hasAppearance and not avatar.visible)
 cached=snapshot;SaveManagerAppearance.widget=function() return nil end
 preview:updateAppearance(save);assert(not preview.hasAppearance and preview.appearanceReason:find('thumbnail'))

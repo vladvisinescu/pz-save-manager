@@ -97,7 +97,16 @@ function S.write(folder,snapshot)
     return ok and closed or false
 end
 
+-- Menu availability is independent from the selected world's saved mod set.
+function S.enabledForSave(save)
+    local ok,enabled=pcall(function()
+        return save and save.activeMods and save.activeMods:getMods():contains("PZSaveManager")
+    end)
+    return ok and enabled==true
+end
+
 function S.read(save)
+    if not S.enabledForSave(save) then return nil end
     local path=save and S.path(save.folder)
     if not path then return nil end
     local reader

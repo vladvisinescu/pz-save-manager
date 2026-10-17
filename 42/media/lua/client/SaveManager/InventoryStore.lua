@@ -68,6 +68,7 @@ function S.write(folder,snapshot)
     return ok and closed or false
 end
 function S.read(save)
+    if not SaveManagerAppearanceStore.enabledForSave(save) then return nil end
     local path=save and S.path(save.folder)
     if not path then return nil end
     local reader
