@@ -58,17 +58,72 @@ function S.capture(player)
     end)
     return summary
 end
-function S.rows(summary)
+-- Resolve only the winner, once per selection. Display-name counters are
+-- native, so duplicate script names cannot be distinguished; keep ties stable.
+function S.weaponTexture(summary)
+    local name=summary and summary.weapons and summary.weapons[1]
+    if not name then return nil end
+    local ok,texture=pcall(function()
+        local items=getAllItems()
+        local match
+        for i=0,items:size()-1 do
+            local item=items:get(i)
+            if clean(item:getDisplayName())==name and not item:getObsolete() and
+                (not match or item:getFullName()<match:getFullName()) then match=item end
+        end
+        if not match then return nil end
+        local icon=match:getIcon()
+        local icons=match:getIconsForTexture()
+        if icons and not icons:isEmpty() then icon=icons:get(0) end
+        return icon and getTexture('Item_'..icon) or nil
+    end)
+    return ok and texture or nil
+end
+local paths={location='media/ui/Sidebar/64/Map_On_64.png',hours='media/ui/pvpicon_clock.png',kills='media/ui/Skull1.png'}
+-- Pack small inline tokens; keep whole tokens together when a large font or
+-- narrow panel needs another line. The location stays independently readable.
+function S.rows(summary,width,weaponTexture)
     local rows={}
     if not summary then return rows end
-    if summary.location and summary.location~='' then rows[#rows+1]='Last seen: '..summary.location end
-    local stats={}
-    if S.valid(summary.hours,1000000000) then stats[#stats+1]=string.format('Survived %.1fd',summary.hours/24) end
-    if S.valid(summary.kills,2147483647) then stats[#stats+1]=string.format('%d %s',summary.kills,summary.kills==1 and 'kill' or 'kills') end
-    if #stats>0 then rows[#rows+1]=table.concat(stats,' · ') end
-    for i,name in ipairs(summary.weapons or {}) do
-        rows[#rows+1]='Favourite #'..i..': '..name
+    width=math.max(1,width or 10000)
+    local size=math.min(18,getTextManager():getFontHeight(UIFont.Small))
+    local function token(text,kind,texture)
+        if not texture and paths[kind] then
+            local ok,value=pcall(getTexture,paths[kind]);texture=ok and value or nil
+        end
+        return {text=text,texture=texture,w=math.min(width,getTextManager():MeasureStringX(UIFont.Small,text)+(texture and size+5 or 0))}
     end
+    if summary.location and summary.location~='' then
+        rows[#rows+1]={token(summary.location,'location')}
+    end
+    local tokens={}
+    if S.valid(summary.hours,1000000000) then tokens[#tokens+1]=token(string.format('%.1f days',summary.hours/24),'hours') end
+    if S.valid(summary.kills,2147483647) then tokens[#tokens+1]=token(string.format('%d %s',summary.kills,summary.kills==1 and 'kill' or 'kills'),'kills') end
+    local name=summary.weapons and summary.weapons[1]
+    if name then tokens[#tokens+1]=token('Favourite: '..name,'weapon',weaponTexture) end
+    local row,used={},0
+    for _,entry in ipairs(tokens) do
+        if #row>0 and used+14+entry.w>width then rows[#rows+1]=row;row={};used=0 end
+        row[#row+1]=entry
+        used=used+(used>0 and 14 or 0)+entry.w
+    end
+    if #row>0 then rows[#rows+1]=row end
     return rows
+end
+function S.draw(ui,row,x,y,width)
+    local size=math.min(18,getTextManager():getFontHeight(UIFont.Small))
+    local edge=x+width
+    for _,entry in ipairs(row) do
+        if entry.texture then
+            local tw,th=entry.texture:getWidth(),entry.texture:getHeight()
+            if tw>0 and th>0 then
+                local scale=math.min(size/tw,size/th)
+                ui:drawTextureScaled(entry.texture,x+(size-tw*scale)/2,y+(size-th*scale)/2,tw*scale,th*scale,0.7,1,1,1)
+            end
+            x=x+size+5
+        end
+        local drawn=SaveManagerUI.clipped(ui,entry.text,x,y,math.max(0,edge-x),UIFont.Small,0.49,0.55,0.51)
+        x=x+getTextManager():MeasureStringX(UIFont.Small,drawn)+14
+    end
 end
 return S

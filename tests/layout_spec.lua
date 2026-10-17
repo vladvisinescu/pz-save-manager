@@ -262,13 +262,14 @@ b:layoutDetails();b:drawDetails(b.infoPanel)
 assert(thumbnails==1, 'Saves without a model must retain their thumbnail fallback')
 print('Save Manager layout, status dot, and text checks passed')
 -- Saved statistics use small muted text and leave the inventory its remainder.
+getTexture=function() return nil end
 SaveManagerSummary=dofile('42/media/lua/client/SaveManager/Summary.lua')
 b.characterSummary={location='Forest · 100, 201',hours=54,kills=137,weapons={'AK-74','Axe','Hammer'}}
 save.problem=nil;save.unavailable=0
 b.modelAvailable=true;b.hasAppearance=true
 local summaryDrawn={}
 b.infoPanel.drawText=function(_,value,x,y,r,g,blue,a,font)
-    if value:find('Last seen:',1,true) or value:find('Survived ',1,true) or value:find('Favourite #',1,true) then
+    if value:find('Forest ·',1,true) or value:find(' days',1,true) or value:find(' kills',1,true) or value:find('Favourite:',1,true) then
         summaryDrawn[#summaryDrawn+1]={y=y,r=r,font=font}
     end
 end
@@ -276,7 +277,7 @@ for _,size in ipairs({16,22}) do
     fontSize=size;sw=1280;sh=800
     b:onResolutionChange();flush(b)
     summaryDrawn={};b:drawDetails(b.infoPanel)
-    assert(#summaryDrawn==5)
+    assert(#summaryDrawn==4)
     for _,row in ipairs(summaryDrawn) do
         assert(row.font==UIFont.Small and row.r<0.6)
         assert(row.y+size<b.inventoryPanel.y)

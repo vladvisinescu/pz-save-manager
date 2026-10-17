@@ -60,6 +60,7 @@ Events.OnModsModified.Add(function()
     local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser
     if not browser then return end
     browser.detailSave = nil
+    browser.summaryIconSnapshot=nil;browser.cachedSummaryIcon=nil
     for _, save in ipairs(browser.saves or {}) do
         save.mapsAvailable = nil
         save.checked = nil

@@ -17,7 +17,7 @@ local clipped, bounds = SaveManagerUI.clipped, SaveManagerUI.bounds
 local function detailRows(browser,save)
     local rows=M.detailRows(save)
     if rows[1] and rows[1]:sub(1,10)=="Survivor: " then table.remove(rows,1) end
-    local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary) or {}
+    local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary,browser.infoPanel.width-browser.previewSize-40,browser.summaryWeaponIcon) or {}
     local count=#quiet
     for _,row in ipairs(rows) do quiet[#quiet+1]=row end
     return quiet,count
@@ -209,7 +209,7 @@ function B:updateAppearance(save,retrying)
     if not retrying then self.appearanceRetry=nil;self.appearanceStarted=started end
     self.hasAppearance=false
     self.modelAvailable=false;self.appearanceLoading=false;self.appearanceReveal=nil
-    self.appearanceReason=nil;self.characterSummary=nil
+    self.appearanceReason=nil;self.characterSummary=nil;self.summaryWeaponIcon=nil
     if self.avatar then self.avatar:setVisible(false) end
     if save.problem then return end
     if not SaveManagerAppearanceStore.enabledForSave(save) then
@@ -224,7 +224,16 @@ function B:updateAppearance(save,retrying)
         return
     end
     local ids=SaveManagerAppearanceStore.loadedIDs()
-    if SaveManagerAppearance.validate and SaveManagerAppearance.validate(save,snapshot,ids) then self.characterSummary=snapshot.summary end
+    if SaveManagerAppearance.validate and SaveManagerAppearance.validate(save,snapshot,ids) then
+        self.characterSummary=snapshot.summary
+        if SaveManagerSummary then
+            if self.summaryIconSnapshot~=snapshot then
+                self.summaryIconSnapshot=snapshot
+                self.cachedSummaryIcon=SaveManagerSummary.weaponTexture(snapshot.summary)
+            end
+            self.summaryWeaponIcon=self.cachedSummaryIcon
+        end
+    end
     local warm=SaveManagerPreviewWarmup and SaveManagerPreviewWarmup.peek(MainScreen.instance)
     local avatar,reason,pending,assets=SaveManagerAppearance.widget(save,snapshot,ids,
         12,12,200,350,self.avatar or warm)
@@ -389,8 +398,9 @@ function B:drawDetails(panel)
     local rows,quiet=detailRows(self,save)
     for index,detail in ipairs(rows) do
         local muted=index<=quiet
-        clipped(panel,detail,x,self.metadataY+(index-1)*line,width,UIFont.Small,
-            muted and 0.49 or 0.73,muted and 0.55 or 0.78,muted and 0.51 or 0.74)
+        local y=self.metadataY+(index-1)*line
+        if muted then SaveManagerSummary.draw(panel,detail,x,y,width)
+        else clipped(panel,detail,x,y,width,UIFont.Small,0.73,0.78,0.74) end
     end
     local detailY = self.detailsY
     if showRoster(self,save) then

@@ -1,3 +1,6 @@
+UIFont={Small='small'}
+getTextManager=function() return {getFontHeight=function() return 16 end,MeasureStringX=function(_,font,text) return #text*8 end} end
+getTexture=function() return nil end
 local S=dofile('42/media/lua/client/SaveManager/Summary.lua')
 local zone={getType=function() return 'TownZone' end,getName=function() return 'Riverside' end}
 local data={['Fav:Axe']=12,['Fav:GunsOfMarz AK-74']=37,['Fav:Bad']=-5,['Other']=999}
@@ -9,7 +12,8 @@ local summary=S.capture(player)
 assert(summary.location=='Riverside · 100, 201' and summary.hours==54 and summary.kills==137)
 assert(summary.weapons[1]=='GunsOfMarz AK-74' and data['Fav:GunsOfMarz AK-74']==37)
 local rows=S.rows(summary)
-assert(#rows==4 and rows[2]=='Survived 2.2d · 137 kills' and rows[3]=='Favourite #1: GunsOfMarz AK-74' and rows[4]=='Favourite #2: Axe')
+assert(#rows==2 and #rows[2]==3 and rows[2][1].text=='2.2 days' and rows[2][2].text=='137 kills' and rows[2][3].text=='Favourite: GunsOfMarz AK-74')
+assert(#S.rows(summary,140)==4, 'Narrow panels wrap whole tokens')
 zone.getName=function() return '' end
 assert(S.capture(player).location=='Urban area · 100, 201')
 player.getSquare=function() error('unavailable') end
@@ -31,3 +35,29 @@ zone.getName=function() return string.rep('x',800)..'\nNew line' end
 assert(#S.capture(player).location<512)
 assert(not S.valid(0/0,1e9) and not S.valid(math.huge,1e9))
 print('Save summary capture, native favourite weapon, failure isolation and presentation checks passed')
+
+local texture={}
+local script={getDisplayName=function() return 'GunsOfMarz AK-74' end,getFullName=function() return 'Marz.AK74' end,
+    getObsolete=function() return false end,getIcon=function() return 'MarzAK74' end,getIconsForTexture=function() return nil end}
+getAllItems=function() return {size=function() return 1 end,get=function() return script end} end
+getTexture=function(path) return path=='Item_MarzAK74' and texture or nil end
+assert(S.weaponTexture(summary)==texture)
+local packed=S.rows(summary,1000,texture)
+assert(packed[2][3].texture==texture)
+script.getDisplayName=function() return 'Other weapon' end
+assert(not S.weaponTexture(summary), 'Missing modded scripts keep the name without an incorrect icon')
+-- Wide weapon art keeps its aspect ratio; compact tokens stay inside the pane.
+dofile('42/media/lua/client/SaveManager/UI.lua')
+texture.getWidth=function() return 96 end
+texture.getHeight=function() return 32 end
+local images,texts={},{}
+local ui={drawTextureScaled=function(_,tex,x,y,w,h) images[#images+1]={x=x,w=w,h=h} end,
+    drawText=function(_,text,x,y) texts[#texts+1]={text=text,x=x} end}
+local compact=S.rows(summary,400,texture)
+for i,row in ipairs(compact) do S.draw(ui,row,10,i*22,400) end
+assert(#images==1 and images[1].w==16 and math.abs(images[1].h-16/3)<0.01)
+for _,entry in ipairs(texts) do
+    assert(entry.x+#entry.text*8<=410)
+    assert(not entry.text:find('Axe',1,true), 'Only the top favourite is displayed')
+end
+print('Compact summary wrapping, top-only selection and native weapon icon checks passed')
