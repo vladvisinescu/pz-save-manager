@@ -23,6 +23,15 @@ function U.clipped(ui, value, x, y, width, font, r, g, b)
     return value
 end
 
+function U.spinner(ui,x,y)
+    local phase=math.floor(getTimestampMs()/90)%10
+    for i=0,9 do
+        local angle=i*math.pi*2/10
+        local alpha=0.15+0.75*((i-phase)%10)/9
+        ui:drawRect(x+math.cos(angle)*13-2,y+math.sin(angle)*13-2,4,4,alpha,0.70,0.79,0.72)
+    end
+end
+
 function U.setCloseIcon(button)
     local texture = getTexture("media/ui/inventoryPanes/Button_Close.png")
     button:setTitle(texture and "" or "X")

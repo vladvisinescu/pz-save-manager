@@ -20,7 +20,7 @@ local function detailRows(browser,save)
     return rows
 end
 local function showRoster(browser,save)
-    return save and #(save.players or {})>(browser.hasAppearance and 1 or 0)
+    return save and #(save.players or {})>((browser.hasAppearance or browser.modelAvailable) and 1 or 0)
 end
 local function warnings(browser, save)
     local result = {}
@@ -61,6 +61,19 @@ function B:create()
     self.inventoryPanel=SaveManagerInventoryPanel:new(self)
     self.inventoryPanel:initialise()
     self.infoPanel:addChild(self.inventoryPanel)
+    self.previewCover=ISPanel:new(0,0,100,100)
+    self.previewCover:initialise()
+    self.previewCover.backgroundColor={r=0.035,g=0.045,b=0.04,a=1}
+    self.previewCover.borderColor={r=0.25,g=0.30,b=0.27,a=1}
+    self.previewCover.prerender=function(panel)
+        ISPanel.prerender(panel)
+        if self.appearanceLoading then SaveManagerUI.spinner(panel,panel.width/2,panel.height/2)
+        else panel:drawTextCentre("Preview unavailable",panel.width/2,panel.height/2-8,0.6,0.67,0.62,1,UIFont.Small) end
+    end
+    self.previewCover.onMouseDown=function() return true end
+    self.previewCover.onMouseUp=function() return true end
+    self.previewCover:setVisible(false)
+    self.infoPanel:addChild(self.previewCover)
     self.sortBox = ISComboBox:new(0, 0, 180, 28, self, B.rebuild)
     self.sortBox:initialise()
     self.sortBox:addOption("Recent")
@@ -140,20 +153,24 @@ function B:layoutDetails()
     local save = self:selectedSave()
     local survivorLine = showRoster(self,save) and 1 or 0
     local small = getTextManager():getFontHeight(UIFont.Small)
+    self.metadataY=20+getTextManager():getFontHeight(UIFont.Medium)+small+12
     self.previewSize = math.min(256, math.floor(h * 0.43), math.floor(w * 0.43))
-    if self.hasAppearance then
+    if self.hasAppearance or self.modelAvailable then
         local height=math.max(180,h-36-(survivorLine+#warnings(self,save))*(small+6))
         self.previewSize=math.min(math.floor(w*0.46),math.floor(height/2)+20)
-        SaveManagerAppearance.resize(self.avatar,12,12,self.previewSize,height)
-        self.detailsY=math.max(height+20,94+#detailRows(self,save)*(small+6)+12)
+        self.previewHeight=height
+        if self.avatar then SaveManagerAppearance.resize(self.avatar,12,12,self.previewSize,height) end
+        self.detailsY=math.max(height+20,self.metadataY+#detailRows(self,save)*(small+6)+12)
     else
-        self.detailsY = math.max(self.previewSize + 68, 94 + #detailRows(self,save) * (small + 6) + 12)
+        self.previewHeight=self.previewSize
+        self.detailsY = math.max(self.previewSize + 68, self.metadataY + #detailRows(self,save) * (small + 6) + 12)
     end
     if self.inventoryPanel then
         local footerLines=survivorLine+#warnings(self,save)
         self.detailsY=math.max(self.detailsY,h-12-footerLines*(small+6))
         local x=self.previewSize+28
-        local y=104+#detailRows(self,save)*(small+6)
+        local rows=#detailRows(self,save)
+        local y=self.metadataY+rows*(small+6)+(rows>0 and 12 or 0)
         bounds(self.inventoryPanel,x,y,w-x-12,math.max(1,self.detailsY-y-12))
         self.inventoryPanel:setVisible(save~=nil)
     end
@@ -161,13 +178,34 @@ function B:layoutDetails()
         (self.joyfocus.focus==self.avatar or self.avatar:isDescendant(self.joyfocus.focus)) then
         self.joyfocus.focus=self.listbox;updateJoypadFocus(self.joyfocus)
     end
+    if self.previewCover then bounds(self.previewCover,12,12,self.previewSize,self.previewHeight) end
     self:onJoypadNavigateStart_Descendant()
+end
+
+-- Keep native rendering active beneath the opaque cover so mesh/texture work
+-- progresses. Lua has no first-render-ready callback; allow several frames and
+-- a short settling window before revealing a newly submitted descriptor.
+function B:updateAppearanceCover()
+    local reveal=self.appearanceReveal
+    if reveal then
+        reveal.frames=reveal.frames+1
+        if getTimestampMs()>=reveal.at and reveal.frames>=3 then
+            self.appearanceReveal=nil;self.appearanceLoading=false
+            self.avatar.saveManagerRenderedSnapshot=self.avatar.saveManagerSnapshot
+        end
+    end
+    if self.previewCover then
+        local show=self.modelAvailable and (self.appearanceLoading or not self.hasAppearance) or false
+        self.previewCover:setVisible(show)
+        if show then self.previewCover:bringToTop() end
+    end
 end
 
 function B:updateAppearance(save,retrying)
     local started=getTimestampMs()
     if not retrying then self.appearanceRetry=nil;self.appearanceStarted=started end
     self.hasAppearance=false
+    self.modelAvailable=false;self.appearanceLoading=false;self.appearanceReveal=nil
     self.appearanceReason=nil
     if self.avatar then self.avatar:setVisible(false) end
     if save.problem then return end
@@ -186,12 +224,13 @@ function B:updateAppearance(save,retrying)
     local avatar,reason,pending,assets=SaveManagerAppearance.widget(save,snapshot,SaveManagerAppearanceStore.loadedIDs(),
         12,12,200,350,self.avatar or warm)
     if pending then
+        self.modelAvailable=true;self.appearanceLoading=true
         self.appearanceRetry=self.appearanceRetry or {save=save,snapshot=snapshot,deadline=started+20000}
         self.appearanceRetry.assets=assets
         self.appearanceRetry.at=getTimestampMs()+100
     else self.appearanceRetry=nil end
     if not avatar then
-        self.appearanceReason=pending and "Character preview loading; showing thumbnail" or
+        self.appearanceReason=pending and "Character preview loading" or
             "Character preview unavailable; showing thumbnail"
         return
     end
@@ -222,7 +261,11 @@ function B:updateAppearance(save,retrying)
             data.focus=panel.browser.modsButton;updateJoypadFocus(data)
         end
     end
-    self.hasAppearance=true
+    self.hasAppearance=true;self.modelAvailable=true
+    if avatar.saveManagerSnapshot~=avatar.saveManagerRenderedSnapshot then
+        self.appearanceLoading=true
+        self.appearanceReveal={at=getTimestampMs()+500,frames=0}
+    end
     avatar:setVisible(true)
     local done=getTimestampMs()
     print(string.format("[SaveManager] Preview prepared: cache/read=%dms, build=%dms, Lua wait=%dms",readMs,done-started-readMs,done-(self.appearanceStarted or started)))
@@ -282,8 +325,8 @@ function B:retryAppearance(save)
     if retry.save~=save then self.appearanceRetry=nil;return end
     local now=getTimestampMs()
     if now>=retry.deadline then
-        self.appearanceRetry=nil
-        self.appearanceReason="Character preview unavailable; showing thumbnail"
+        self.appearanceRetry=nil;self.appearanceLoading=false
+        self.appearanceReason="Character preview unavailable"
         return
     end
     if now<retry.at then return end
@@ -300,7 +343,8 @@ function B:drawDetails(panel)
     ISPanelJoypad.prerender(panel)
     local save = self:selectedSave()
     if not save then
-        self.hasAppearance=false
+        self.hasAppearance=false;self.modelAvailable=false;self.appearanceLoading=false;self.appearanceReveal=nil
+        if self.previewCover then self.previewCover:setVisible(false) end
         if self.avatar then self.avatar:setVisible(false) end
         if self.inventoryPanel then self.inventoryPanel:setVisible(false) end
         panel:drawTextCentre("No saves match your search", panel.width / 2, 40, 1, 1, 1, 1, UIFont.Medium)
@@ -324,20 +368,21 @@ function B:drawDetails(panel)
         self:layoutDetails()
     end
     self:retryAppearance(save)
+    self:updateAppearanceCover()
     local size = self.previewSize
     panel:drawRect(12, 12, size, size, 1, 0.035, 0.045, 0.05)
-    if not self.hasAppearance and self.preview then
+    if not self.modelAvailable and not self.hasAppearance and self.preview then
         local scale = math.min(size / self.preview:getWidth(), size / self.preview:getHeight())
         local w, h = self.preview:getWidth() * scale, self.preview:getHeight() * scale
         panel:drawTextureScaled(self.preview, 12 + (size - w) / 2, 12 + (size - h) / 2, w, h, 1, 1, 1, 1)
-    elseif not self.hasAppearance then clipped(panel, "No preview", 24, size / 2, size - 24, UIFont.Small) end
+    elseif not self.modelAvailable and not self.hasAppearance then clipped(panel, "No preview", 24, size / 2, size - 24, UIFont.Small) end
     local x, width = size + 28, panel.width - size - 40
     local survivor=M.primaryCharacter(save)
     SaveManagerUI.characterHeading(panel,M.characterName(save),save.gameMode,survivor and survivor.isDead,x,14,width)
     clipped(panel,save.lastPlayed,x,20+getTextManager():getFontHeight(UIFont.Medium),width,UIFont.Small,0.49,0.55,0.51)
     local line = getTextManager():getFontHeight(UIFont.Small) + 6
     for index, detail in ipairs(detailRows(self,save)) do
-        clipped(panel, detail, x, 94 + (index - 1) * line, width, UIFont.Small, 0.73, 0.78, 0.74)
+        clipped(panel, detail, x, self.metadataY + (index - 1) * line, width, UIFont.Small, 0.73, 0.78, 0.74)
     end
     local detailY = self.detailsY
     if showRoster(self,save) then

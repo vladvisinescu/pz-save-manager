@@ -165,6 +165,7 @@ ISLabel={new=function(_,x,y,h,name) local o=widget(x,y,100,h);o.name=name;return
 ISTextEntryBox={new=function(_,text,x,y,w,h) return widget(x,y,w,h) end}
 ISScrollingListBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISPanelJoypad={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
+ISPanel=ISPanelJoypad
 SaveManagerInventoryPanel={new=function() return widget(0,0,200,250) end}
 ISComboBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISButton={new=function(_,x,y,w,h,title,target,callback)
@@ -257,5 +258,20 @@ preview:updateAppearance(save)
 local before=calls
 preview:retryAppearance({folder='Sandbox/Other'})
 assert(preview.appearanceRetry==nil and calls==before, 'Never rebuild the previous selection')
+-- A model-backed preview stays covered while loading; it never becomes a thumbnail.
+local cover=visible(false)
+cover.bringToTop=function(self) self.raised=true end
+preview.previewCover=cover
+preview.modelAvailable=true;preview.appearanceLoading=true;preview.hasAppearance=false
+preview:updateAppearanceCover()
+assert(cover.visible and cover.raised)
+avatar.saveManagerSnapshot=snapshot;avatar.visible=true
+preview.avatar=avatar;preview.hasAppearance=true
+preview.appearanceReveal={at=now+500,frames=0}
+preview:updateAppearanceCover();now=now+499;preview:updateAppearanceCover()
+assert(cover.visible and avatar.visible, 'Native rendering must continue under the cover')
+now=now+1;preview:updateAppearanceCover()
+assert(not cover.visible and not preview.appearanceLoading and avatar.saveManagerRenderedSnapshot==snapshot)
+preview.modelAvailable=false;preview:updateAppearanceCover();assert(not cover.visible)
 assert(built.previewButton==nil and B.togglePreview==nil)
 print('Save Manager browser state checks passed')

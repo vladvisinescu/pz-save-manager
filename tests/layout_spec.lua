@@ -241,10 +241,23 @@ for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
             b:onResolutionChange();flush(b)
             contained(b.inventoryPanel,b.infoPanel)
             assert(b.inventoryPanel.x>=b.previewSize+28)
-            assert(b.inventoryPanel.y>=104+#SaveManagerModel.detailRows(save)*(size+6)-(size+6))
+            local rows=#SaveManagerModel.detailRows(save)-1
+            assert(b.inventoryPanel.y==b.metadataY+rows*(size+6)+(rows>0 and 12 or 0))
+            assert(b.inventoryPanel.y<104+rows*(size+6), 'Use the space below the heading')
             assert(b.inventoryPanel.y+b.inventoryPanel.height<b.detailsY)
             assert(b.inventoryPanel.width>=200 and b.inventoryPanel.height>=150)
         end
     end
 end
+-- A usable model capture must never flash the thumbnail during loading.
+b.detailSave=save;b.appearanceRetry=nil;b.appearanceReveal=nil
+b.preview={getWidth=function() return 100 end,getHeight=function() return 100 end}
+local thumbnails=0
+b.infoPanel.drawTextureScaled=function() thumbnails=thumbnails+1 end
+b.hasAppearance=false;b.modelAvailable=true;b.appearanceLoading=true
+b:layoutDetails();b:drawDetails(b.infoPanel)
+assert(thumbnails==0, 'Keep the thumbnail hidden while a model-backed preview loads')
+b.modelAvailable=false;b.appearanceLoading=false
+b:layoutDetails();b:drawDetails(b.infoPanel)
+assert(thumbnails==1, 'Saves without a model must retain their thumbnail fallback')
 print('Save Manager layout, status dot, and text checks passed')

@@ -183,4 +183,38 @@ panel:onMouseWheel(-1000);assert(panel.offset==0)
 panel:onMouseWheel(1000);assert(panel.offset==panel.contentHeight-panel.viewport)
 panel:onJoypadDirUp({});assert(panel.selected==#panel.tiles-1)
 panel:setSnapshot(nil);panel:prerender();assert(panel.selected==0 and panel.offset==0)
+-- Names belong in native hover tooltips, with no carried/name footer rows.
+local hoverX,hoverY=0,0
+panel.isMouseOver=function() return true end
+panel.getMouseX=function() return hoverX end
+panel.getMouseY=function() return hoverY end
+ISToolTip={new=function()
+    local t={visible=true}
+    function t:initialise() end
+    function t:setOwner(owner) self.owner=owner end
+    function t:setAlwaysOnTop() end
+    function t:setName(name) self.name=name end
+    function t:getIsVisible() return self.visible end
+    function t:setVisible(v) self.visible=v end
+    function t:addToUIManager() self.added=true end
+    function t:removeFromUIManager() self.added=false end
+    return t
+end}
+local drawn={}
+panel.drawText=function(_,text) drawn[#drawn+1]=text end
+panel:setSnapshot(capture);panel:prerender()
+assert(panel.bottom==panel.height-10, 'Removing the footer must return its space to the grid')
+for _,text in ipairs(drawn) do
+    assert(text~='Select an item to inspect' and text~='Scroll / D-pad to browse' and not text:find('Carried  /'))
+end
+local tile=panel.tiles[1]
+hoverX=10+tile.x+5;hoverY=panel.top+tile.y+5
+panel:onMouseMove(0,0)
+assert(panel.tooltipUI.visible and panel.tooltipUI.added and panel.tooltipUI.name==tile.entry.name and panel.tooltipUI.description=='')
+hoverY=0;panel:onMouseMove(0,0);assert(not panel.tooltipUI.visible)
+hoverY=panel.top+tile.y+5;panel:onMouseMove(0,0)
+assert(panel.tooltipUI.visible)
+panel:onMouseMoveOutside(0,0);assert(not panel.tooltipUI.visible)
+panel:onMouseMove(0,0);panel:setSnapshot(nil)
+assert(not panel.tooltipUI.visible, 'Switching saves must hide the old item tooltip')
 print('Inventory capture, cache isolation, packing, scrolling and controller checks passed')

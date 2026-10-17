@@ -1,4 +1,5 @@
 require "ISUI/ISPanelJoypad"
+require "ISUI/ISToolTip"
 require "SaveManager/Inventory"
 require "SaveManager/UI"
 SaveManagerInventoryPanel=ISPanelJoypad:derive("SaveManagerInventoryPanel")
@@ -12,6 +13,7 @@ function P:new(browser)
     return o
 end
 function P:setSnapshot(snapshot)
+    self:hoverName(nil);self.hoverActive=false
     self.snapshot=snapshot;self.offset=0;self.selected=0;self.textures={};self.layoutWidth=nil
     for _,entry in ipairs(snapshot and snapshot.entries or {}) do
         local ok,texture=pcall(getTexture,entry.icon)
@@ -20,7 +22,7 @@ function P:setSnapshot(snapshot)
 end
 function P:refreshLayout()
     local line=getTextManager():getFontHeight(UIFont.Small)
-    self.top=line+16;self.bottom=self.height-2*line-16
+    self.top=line+16;self.bottom=self.height-10
     self.viewport=math.max(1,self.bottom-self.top)
     if self.layoutWidth~=self.width or self.layoutLine~=line then
         self.cell=math.max(32,line+12)
@@ -93,11 +95,7 @@ function P:prerender()
         self:drawRect(self.width-5,self.top,2,track,0.35,0.25,0.32,0.27)
         self:drawRect(self.width-5,self.top+pos,2,thumb,0.8,0.56,0.65,0.57)
     end
-    local selected=self.tiles[self.selected]
-    U.clipped(self,selected and selected.entry.name or "Select an item to inspect",10,self.bottom+5,self.width-20,UIFont.Small,0.77,0.83,0.77)
-    local note=selected and ((selected.entry.group==0 and "In hands  /  " or selected.entry.equipped and "Equipped  /  " or "Carried  /  ")..selected.entry.count.." item(s)") or "Scroll / D-pad to browse"
-    if self.snapshot.truncated then note=note.."  /  Partial capture" end
-    U.clipped(self,note,10,self.bottom+line+7,self.width-20,UIFont.Small,0.49,0.58,0.51)
+    if self.hoverActive then self:updateHover() end
 end
 function P:onMouseWheel(delta)
     self:refreshLayout()
@@ -105,16 +103,41 @@ function P:onMouseWheel(delta)
     self.offset=math.max(0,math.min(math.max(0,self.contentHeight-self.viewport),self.offset+delta*self.cell*2))
     return true
 end
-function P:onMouseMove(dx,dy)
-    if not self.tiles then return end
-    local x,y=self:getMouseX()-10,self:getMouseY()-self.top+self.offset
-    if self:getMouseY()<self.top or self:getMouseY()>self.bottom then return end
-    for index,tile in ipairs(self.tiles) do
-        if x>=tile.x and x<tile.x+tile.w and y>=tile.y and y<tile.y+tile.h then self.selected=index;return end
+function P:hoverName(name)
+    if not name then
+        if self.tooltipUI and self.tooltipUI:getIsVisible() then self.tooltipUI:setVisible(false);self.tooltipUI:removeFromUIManager() end
+        return
     end
+    if not self.tooltipUI then
+        self.tooltipUI=ISToolTip:new()
+        self.tooltipUI:initialise();self.tooltipUI:setVisible(false);self.tooltipUI:setOwner(self)
+        self.tooltipUI:setAlwaysOnTop(true)
+        self.tooltipUI.defaultMyWidth=0;self.tooltipUI.nameMarginX=0
+        self.tooltipUI.description=""
+    end
+    self.tooltipUI:setName(name)
+    if not self.tooltipUI:getIsVisible() then self.tooltipUI:addToUIManager();self.tooltipUI:setVisible(true) end
 end
+function P:updateHover()
+    local browser=self.browser
+    if not self.tiles or not self:isMouseOver() or
+        (browser and browser.modScreen and browser.modScreen:isVisible()) or
+        (browser and browser.modal and browser.modal:isVisible()) then self:hoverName(nil);return end
+    local mx,my=self:getMouseX(),self:getMouseY()
+    if my<self.top or my>self.bottom then self:hoverName(nil);return end
+    local x,y=mx-10,my-self.top+self.offset
+    for index,tile in ipairs(self.tiles) do
+        if x>=tile.x and x<tile.x+tile.w-3 and y>=tile.y and y<tile.y+tile.h-3 then
+            self.selected=index;self:hoverName(tile.entry.name);return
+        end
+    end
+    self:hoverName(nil)
+end
+function P:onMouseMove(dx,dy) self.hoverActive=true;self:updateHover() end
+function P:onMouseMoveOutside(dx,dy) self.hoverActive=false;self:hoverName(nil) end
 function P:onGainJoypadFocus(data)
     ISPanelJoypad.onGainJoypadFocus(self,data)
+    self.hoverActive=false;self:hoverName(nil)
     self:selectItem(math.max(1,self.selected))
 end
 function P:onJoypadDirDown(data) self:selectItem(self.selected+1) end
