@@ -62,6 +62,8 @@ end
 function P.descriptor(save, snapshot, loadedIDs)
     local valid, reason = P.validate(save, snapshot, loadedIDs)
     if not valid then return nil, reason end
+    local heldPreview=false
+    local pending,skipped=false,{}
     local ok, result = pcall(function()
         -- Avoid registering a survivor in the world's descriptor map.
         local desc = SurvivorDesc.new(false)
@@ -72,29 +74,51 @@ function P.descriptor(save, snapshot, loadedIDs)
         for _, value in ipairs(snapshot.clothing) do
             -- Item factories resolve installed scripts; missing, unsupported or
             -- not-ready visuals never get attached to the preview descriptor.
-            pcall(function()
-                if not supportedVisual(value) then return end
-                local fullType=value:match(";type=([%w_]+%.[%w_]+);")
-                if not getScriptManager():FindItem(fullType) then return end
+            local fullType=type(value)=="string" and value:match(";type=([%w_]+%.[%w_]+);") or "unknown"
+            local function skip(reason,waiting)
+                skipped[#skipped+1]=fullType.."="..reason
+                pending=pending or waiting or false
+            end
+            local restored=pcall(function()
+                if not supportedVisual(value) then skip("unsupported");return end
+                local script=getScriptManager():FindItem(fullType)
+                if not script then skip("missing script");return end
+                local asset=script.getClothingItemAsset and script:getClothingItemAsset()
+                if asset and not asset:isReady() then skip("asset loading",true);return end
                 local item=ItemVisual.createLastStandItem(value)
-                if not item or not item:getBodyLocation() then return end
-                local location=tostring(item:getBodyLocation())
+                if not item then skip("item unavailable");return end
+                local bodyLocation=item:IsInventoryContainer() and item:canBeEquipped() or item:getBodyLocation()
+                if not bodyLocation or tostring(bodyLocation)=="" then skip("no equipment slot");return end
+                local location=tostring(bodyLocation)
                 if locations[location] then return end
                 local asset=item:getVisual():getClothingItem()
-                if not asset or not asset:isReady() then return end
-                desc:setWornItem(item:getBodyLocation(),item)
+                if not asset then skip("missing clothing asset");return end
+                if not asset:isReady() then skip("asset loading",true);return end
+                desc:setWornItem(bodyLocation,item)
                 locations[location]=true
             end)
+            if not restored then skip("reconstruction failed") end
+        end
+        if SaveManagerPreviewEquipment then
+            local attached,held,waiting=pcall(SaveManagerPreviewEquipment.attach,desc,save,snapshot)
+            heldPreview=attached and held or false
+            pending=pending or (attached and waiting) or false
         end
         return desc
     end)
     if not ok or not result then return nil, "Appearance unavailable: use thumbnail" end
-    return result
+    local report=table.concat(skipped,", ")
+    if report~=P.lastSkipped then
+        if report~="" then print("[SaveManager] Preview clothing: "..report) end
+        P.lastSkipped=report
+    end
+    return result,nil,pending,heldPreview
 end
 
 function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
-    local desc, reason = P.descriptor(save, snapshot, loadedIDs)
+    local desc, reason, pending, heldPreview = P.descriptor(save, snapshot, loadedIDs)
     if not desc then return nil, reason end
+    if pending then return nil,"Appearance loading: use thumbnail",true end
     local ok, widget = pcall(function()
         require "OptionScreens/CharacterCreationAvatar"
         -- UI3DModel registers an outfit listener with the engine. Reuse this
@@ -115,9 +139,10 @@ function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
             model.turnRightButton:setTooltip("Turn character right (E)")
         end
         P.resize(model,x,y,width,height)
-        model.avatarPanel:setDirection(IsoDirections.S)
+        model.avatarPanel:setDirection(IsoDirections.SE)
         model.avatarPanel:setDoRandomExtAnimations(false)
         model:setSurvivorDesc(desc)
+        if SaveManagerPreviewMotion then SaveManagerPreviewMotion.apply(model,save,heldPreview) end
         return model
     end)
     if not ok then return nil, "Preview unavailable: use thumbnail" end

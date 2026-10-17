@@ -32,6 +32,19 @@ function U.setCloseIcon(button)
     end
 end
 
+function U.characterHeading(ui,name,mode,dead,x,y,width)
+    local font=UIFont.Medium
+    local height=getTextManager():getFontHeight(font)
+    local skull=dead and getTexture("media/ui/Skull1.png") or nil
+    local size=math.min(20,height)
+    local iconSpace=skull and size+8 or 0
+    local modeWidth=math.min(getTextManager():MeasureStringX(font,mode),math.floor(width*0.45))
+    local drawn=U.clipped(ui,name,x,y,width-modeWidth-14-iconSpace,font)
+    local nextX=x+getTextManager():MeasureStringX(font,drawn)
+    if skull then ui:drawTextureScaled(skull,nextX+6,y+(height-size)/2,size,size,0.85,1,1,1) end
+    U.clipped(ui,mode,nextX+iconSpace+14,y,modeWidth,font,0.63,0.68,0.64)
+end
+
 function U.setActionIcon(button, path, screen)
     local texture = getTexture(path)
     if not texture then return end

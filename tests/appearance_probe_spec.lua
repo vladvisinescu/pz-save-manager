@@ -48,13 +48,26 @@ end}
 getScriptManager=function() return {FindItem=function() return {} end} end
 local missing=false
 local ready=true
-local item={getBodyLocation=function() return 'Shirt' end,
+local item={getBodyLocation=function() return 'Shirt' end,IsInventoryContainer=function() return false end,
     getVisual=function() return {getClothingItem=function() return {isReady=function() return ready end} end} end}
 ItemVisual={createLastStandItem=function(value) assert(value==clothing);if not missing then return item end end}
 local save={folder='Sandbox/Test',players={{name='Ada Lovelace',sqlID=1,isDead=false}},
     activeMods={getMods=function() return javaList({'PZSaveManager'}) end}}
 local desc=assert(P.descriptor(save,snapshot,{'PZSaveManager'}))
 assert(desc~=player and desc.forename=='Ada' and desc.female and desc.worn.Shirt==item)
+-- Bags use CanBeEquipped, not clothing's BodyLocation. Keep the native value.
+local factory=ItemVisual.createLastStandItem
+local back={}
+local bag={IsInventoryContainer=function() return true end,
+    getBodyLocation=function() return nil end,canBeEquipped=function() return back end,getVisual=item.getVisual}
+local bagString='version=1;type=Base.Bag_ALICEpack;'
+snapshot.clothing[2]=bagString
+ItemVisual.createLastStandItem=function(value) if value==bagString then return bag end;return factory(value) end
+assert(P.descriptor(save,snapshot,{}).worn[back]==bag)
+ready=false;assert(not P.descriptor(save,snapshot,{}).worn[back]);ready=true
+bag.canBeEquipped=function() return '' end
+assert(not P.descriptor(save,snapshot,{}).worn[''])
+snapshot.clothing[2]=nil;ItemVisual.createLastStandItem=factory
 local before=constructed
 assert(P.descriptor(save,snapshot,{'AnyUnverifiedMod'}))
 before=constructed
@@ -68,7 +81,13 @@ save.players[2]={name='Ada Lovelace',sqlID=2,isDead=false}
 assert(P.descriptor(save,snapshot,{})==nil and constructed==before)
 save.players[2]=nil
 missing=true;assert(not P.descriptor(save,snapshot,{}).worn.Shirt);missing=false
-ready=false;assert(not P.descriptor(save,snapshot,{}).worn.Shirt);ready=true
+ready=false
+local partial,_,pending=P.descriptor(save,snapshot,{})
+assert(not partial.worn.Shirt and pending, 'Loading assets must be reported for a later rebuild')
+local loading,_,retry=P.widget(save,snapshot,{},0,0,200,300)
+assert(loading==nil and retry, 'Keep the thumbnail until pending clothing is ready')
+ready=true
+assert(select(3,P.descriptor(save,snapshot,{}))==false)
 snapshot.clothing[2]=clothing;assert(P.descriptor(save,snapshot,{}).worn.Shirt==item);snapshot.clothing[2]=nil
 snapshot.human='broken';assert(P.descriptor(save,snapshot,{})==nil);snapshot.human=source.human
 save.players[1].isDead=true;assert(P.descriptor(save,snapshot,{})==nil);save.players[1].isDead=false
@@ -96,7 +115,7 @@ ItemVisual.createLastStandItem=itemFactory
 -- A renderer failure must request the existing thumbnail, not leak an error.
 local realRequire=require
 require=function() end
-IsoDirections={S=1}
+IsoDirections={SE=2}
 CharacterCreationAvatar={new=function() error('renderer unavailable') end}
 assert(P.widget(save,snapshot,{},0,0,200,300)==nil)
 -- Native UI models register listeners. Selection changes must reuse one model.

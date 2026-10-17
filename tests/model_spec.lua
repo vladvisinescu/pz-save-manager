@@ -17,8 +17,8 @@ assert(M.characterName({players={},saveName='Folder'})=='Folder')
 local details=M.detailRows({difficulty='Hard',mapName='Muldraugh, KY;Custom map',players={
     {name='Other',sqlID=2,isDead=false}, {name='Primary',sqlID=1,isDead=false}, {name='Former',isDead=true},
 }})
-assert(table.concat(details,'|')=='Survivor: Primary|Status: Alive|Characters: 3 (2 alive, 1 deceased)|Difficulty: Hard')
-assert(table.concat(M.detailRows({players={{name='Former',isDead=true}}}),'|')=='Survivor: Former|Status: Deceased')
+assert(table.concat(details,'|')=='Survivor: Primary|Characters: 3 (2 alive, 1 deceased)|Difficulty: Hard')
+assert(table.concat(M.detailRows({players={{name='Former',isDead=true}}}),'|')=='Survivor: Former')
 assert(#M.detailRows({players={},difficulty='',mapName=''})==0, 'Absent details must not be guessed')
 assert(#M.detailRows({zombieKills=123,hoursSurvived=456})==0, 'Unsupported save stats must not be displayed')
 assert(M.filter(saves, '', 3)[1].saveName == 'Zoo')

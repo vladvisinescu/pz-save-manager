@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<clothingItem>
+    <m_MaleModel>weapons/firearms/AK74|AK74_BODY</m_MaleModel>
+    <m_FemaleModel>weapons/firearms/AK74|AK74_BODY</m_FemaleModel>
+    <m_GUID>41b6148c-69fe-464e-89e5-24d7d5ab0d36</m_GUID>
+    <m_Static>true</m_Static>
+    <m_AllowRandomHue>false</m_AllowRandomHue>
+    <m_AllowRandomTint>false</m_AllowRandomTint>
+    <m_AttachBone>Bip01_Prop1</m_AttachBone>
+    <m_MasksFolder>none</m_MasksFolder>
+    <textureChoices>weapons/firearms/assault_rifles/AK74</textureChoices>
+</clothingItem>

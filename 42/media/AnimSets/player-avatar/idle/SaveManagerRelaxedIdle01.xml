@@ -1,0 +1,12 @@
+<animNode>
+    <m_Name>SaveManagerRelaxedIdle01</m_Name>
+    <m_AnimName>SaveManagerRelaxedIdle01</m_AnimName>
+    <m_Looped>true</m_Looped>
+    <m_BlendTime>0.3</m_BlendTime>
+    <m_SpeedScale>1.0</m_SpeedScale>
+    <m_Conditions>
+        <m_Name>SaveManagerPreviewGesture</m_Name>
+        <m_Type>EQU</m_Type>
+        <m_Value>1</m_Value>
+    </m_Conditions>
+</animNode>

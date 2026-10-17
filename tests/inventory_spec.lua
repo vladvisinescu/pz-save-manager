@@ -1,0 +1,182 @@
+local realRequire=require
+require=function() end
+local callbacks={}
+Events={OnGameStart={Add=function(fn) callbacks.start=fn end},OnPostSave={Add=function(fn) callbacks.save=fn end}}
+local I=dofile('42/media/lua/client/SaveManager/Inventory.lua')
+SaveManagerAppearanceStore={path=function(folder)
+    if type(folder)~='string' or folder=='' then return nil end
+    local n=0;for j=1,#folder do n=(n*33+folder:byte(j))%4294967296 end
+    return string.format('SaveManager/Appearance/%08x.txt',n)
+end}
+local S=dofile('42/media/lua/client/SaveManager/InventoryStore.lua')
+require=realRequire
+instanceof=function(item,class) return item.class==class end
+local function javaList(values)
+    return {size=function() return #values end,get=function(_,index) return values[index+1] end}
+end
+local function container(values) return {getItems=function() return javaList(values) end} end
+local function item(kind,fullType,name)
+    local o={kind=kind,fullType=fullType,name=name or fullType,weight=0.5,bullet=0}
+    function o:IsWeapon() return self.kind=='weapon' end
+    function o:IsFood() return self.kind=='food' end
+    function o:getDisplayCategory() return self.category end
+    function o:getBulletDefense() return self.bullet end
+    function o:isPureWater() return self.kind=='water' end
+    function o:isWaterSource() return self.kind=='legacyWater' end
+    function o:getCurrentUses() return self.uses or 0 end
+    function o:getFullType() return self.fullType end
+    function o:getName() return self.name end
+    function o:getTexture() return {getName=function() return 'Item_'..self.fullType end} end
+    function o:isTwoHandWeapon() return self.twoHand or false end
+    function o:getActualWeight() return self.weight end
+    function o:IsInventoryContainer() return self.kind=='bag' end
+    function o:getInventory() return self.inventory end
+    return o
+end
+local rifle=item('weapon','MarzGuns.M16A1','M16A1');rifle.twoHand=true;rifle.equipped=true
+local pistol=item('weapon','MarzGuns.M1911','M1911')
+local vest=item('clothing','Base.Vest','Bulletproof vest');vest.class='Clothing';vest.bullet=30;vest.equipped=true
+local helmet=item('clothing','Base.Helmet','Helmet');helmet.category='ProtectiveGear'
+local shirt=item('clothing','Base.Shirt');shirt.class='Clothing'
+local food=item('food','Base.Apple','Apple')
+local food2=item('food','Base.Apple','Apple')
+local water=item('water','Base.WaterBottle','Water bottle');water.weight=1.2
+local empty=item('legacyWater','Base.EmptyBottle')
+local tool=item('tool','Base.Screwdriver')
+local bag=item('bag','Base.Bag');bag.inventory=container({food2,water,rifle})
+local root=container({rifle,pistol,vest,helmet,shirt,food,bag,empty,tool})
+local cycle=item('bag','Base.Cycle');cycle.inventory=root
+bag.inventory=container({food2,water,rifle,cycle})
+local player={isDead=function() return false end,
+    getPrimaryHandItem=function() return nil end,getSecondaryHandItem=function() return nil end,
+    getDescriptor=function() return {getForename=function() return 'Ada' end,getSurname=function() return 'Lovelace' end} end,
+    getInventory=function() return root end,
+    isEquipped=function(_,value) return value.equipped or false end}
+local folder,build,date='Sandbox/Test','42.21.0','18/10/2026 00:00'
+local capture=I.capture(player,folder)
+assert(#capture.entries==6 and not capture.truncated)
+assert(capture.entries[1].fullType=='MarzGuns.M16A1' and capture.entries[1].count==1)
+local byType={};for _,e in ipairs(capture.entries) do byType[e.fullType]=e end
+assert(byType['Base.Apple'].count==2 and byType['Base.WaterBottle'].h==2)
+assert(byType['Base.Helmet'].group==2 and not byType['Base.Shirt'] and not byType['Base.Screwdriver'])
+assert(capture.entries[1].w==4 and capture.entries[1].h==2)
+-- Held tools bypass category filtering; a two-handed weapon appears once.
+player.getPrimaryHandItem=function() return tool end
+player.getSecondaryHandItem=function() return rifle end
+local holding=I.capture(player,folder)
+assert(#holding.entries==7 and holding.entries[1].group==0 and holding.entries[2].group==0)
+local heldTypes={}
+for _,entry in ipairs(holding.entries) do
+    heldTypes[entry.fullType]=(heldTypes[entry.fullType] or 0)+entry.count
+    if entry.group==0 then assert(entry.equipped) end
+end
+assert(heldTypes['Base.Screwdriver']==1 and heldTypes['MarzGuns.M16A1']==1)
+player.getPrimaryHandItem=function() return rifle end
+player.getSecondaryHandItem=function() return rifle end
+holding=I.capture(player,folder)
+assert(#holding.entries==6 and holding.entries[1].group==0 and holding.entries[1].count==1)
+assert(S.encode(setmetatable({build=build,saveDate=date,capturedAt='1792250000'},{__index=holding})))
+local outside=item('tool','Mod.HeldOnly')
+player.getPrimaryHandItem=function() return outside end
+player.getSecondaryHandItem=function() return nil end
+holding=I.capture(player,folder)
+assert(holding.entries[1].fullType=='Mod.HeldOnly' and holding.entries[1].group==0)
+player.getPrimaryHandItem=function() return nil end
+local bad=item('weapon','Mod.Bad');bad.getName=function() error('broken mod item') end
+root=container({bad,food})
+local partial=I.capture(player,folder)
+assert(partial.truncated and #partial.entries==1, 'A failing mod item must not discard remaining items')
+local large={}
+for n=1,300 do large[n]=item('food','Mod.Food'..n) end
+root=container(large);partial=I.capture(player,folder)
+assert(partial.truncated and #partial.entries==I.maxEntries)
+root=container({rifle,pistol,vest,helmet,food,food2,water})
+local save={folder=folder,metadataDate=date,players={{name='Ada Lovelace',sqlID=1,isDead=false}}}
+assert(I.validIdentity(save,capture))
+save.players[2]={name='Ada Lovelace',sqlID=2,isDead=false};assert(not I.validIdentity(save,capture));save.players[2]=nil
+save.players[1].isDead=true;assert(not I.validIdentity(save,capture));save.players[1].isDead=false
+capture.build=build;capture.saveDate=date;capture.capturedAt='1792250000'
+local lines=assert(S.encode(capture))
+assert(#S.decode(lines,folder,build).entries==6)
+assert(not S.decode(lines,'Sandbox/Other',build) and not S.decode(lines,folder,'other'))
+local function copy(t) local o={};for k,v in pairs(t) do o[k]=v end;return o end
+for index,values in pairs({[9]={'257','-1','1.5'},[13]={'-1','4','nan'},[14]={'0','8193','nan'},[15]={'0','5'},[16]={'0','4'},[17]={'maybe'}}) do
+    for _,value in ipairs(values) do local changed=copy(lines);changed[index]=value;assert(not S.decode(changed,folder,build)) end
+end
+local changed=copy(lines);changed[#changed]=nil;assert(not S.decode(changed,folder,build))
+local sparse=copy(capture);sparse.entries={named=capture.entries[1]};assert(not S.encode(sparse))
+local invalid=copy(capture);invalid.entries={copy(capture.entries[1])};invalid.entries[1].group='1';assert(not S.encode(invalid))
+changed=copy(lines);changed[#changed+1]='extra';assert(not S.decode(changed,folder,build))
+changed=copy(lines);changed[11]='bad\nname';assert(not S.decode(changed,folder,build))
+changed=copy(lines);changed[12]=string.rep('x',513);assert(not S.decode(changed,folder,build))
+-- Cache I/O and session events remain independent of the outfit cache.
+local disk,closed={},0
+local writeFailure,readFailure=false,false
+getFileWriter=function(path,create,append)
+    assert(create and not append);disk[path]={}
+    return {writeln=function(_,value) if writeFailure then error('disk full') end;table.insert(disk[path],value) end,
+        close=function() closed=closed+1 end}
+end
+getFileReader=function(path)
+    if not disk[path] then return nil end
+    local index=0
+    return {readLine=function() if readFailure then error('unreadable') end;index=index+1;return disk[path][index] end,
+        close=function() closed=closed+1 end}
+end
+getCore=function() return {getVersion=function() return build end} end
+assert(S.write(folder,capture) and S.read(save))
+local before=closed
+readFailure=true;assert(not S.read(save) and closed==before+1);readFailure=false
+writeFailure=true;assert(not S.write(folder,capture));writeFailure=false
+assert(not S.read(save), 'A partial write must not become a preview')
+assert(S.write(folder,capture))
+save.metadataDate='changed';assert(not S.read(save));save.metadataDate=date
+local multiplayer=false
+isClient=function() return multiplayer end;isServer=function() return false end
+getWorld=function() return {getGameMode=function() return 'Sandbox' end,getWorld=function() return 'Test' end} end
+getFileSeparator=function() return '/' end
+getSpecificPlayer=function() return player end
+getSaveInfo=function() return {lastPlayed=date,players=save.players} end
+getTimestamp=function() return 1792250000 end
+callbacks.start();assert(not S.read(save))
+callbacks.save();assert(S.read(save))
+multiplayer=true;callbacks.start();assert(S.read(save));multiplayer=false
+player.isDead=function() return true end;callbacks.save();assert(not S.read(save));player.isDead=function() return false end
+callbacks.save();assert(S.read(save))
+player.getInventory=function() error('capture failure') end;callbacks.save();assert(not S.read(save))
+-- Pack varied footprints without overlaps, preserving category order.
+for columns=4,12 do
+    local tiles,sections,height=I.layout(capture.entries,columns,36,16)
+    assert(#tiles==6 and #sections==4 and sections[1].title=='In hands' and sections[2].title=='Weapons')
+    local cells={}
+    for _,tile in ipairs(tiles) do
+        assert(tile.x>=0 and tile.x+tile.w<=columns*36 and tile.y+tile.h<=height)
+        for y=tile.y,tile.y+tile.h-1 do for x=tile.x,tile.x+tile.w-1 do
+            local key=x..':'..y;assert(not cells[key]);cells[key]=true
+        end end
+    end
+end
+-- Exercise the actual panel with simulated native drawing and focus calls.
+require=function() end
+ISPanelJoypad={derive=function() return {} end,prerender=function() end,onGainJoypadFocus=function() end}
+dofile('42/media/lua/client/SaveManager/UI.lua')
+local P=dofile('42/media/lua/client/SaveManager/InventoryPanel.lua')
+require=realRequire
+UIFont={Small=1}
+getTextManager=function() return {getFontHeight=function() return 16 end,MeasureStringX=function(_,_,s) return #s*8 end} end
+getTexture=function() return nil end
+local panel=setmetatable({width=265,height=300,offset=0,selected=0,textures={}}, {__index=P})
+local stencil=false
+panel.setStencilRect=function() assert(not stencil);stencil=true end
+panel.clearStencilRect=function() assert(stencil);stencil=false end
+panel.drawRect=function(_,x,y,w,h) assert(w>0 and h>0) end
+panel.drawRectBorder=panel.drawRect
+panel.drawText=function() end;panel.drawTextRight=function() end
+panel:setSnapshot(capture);panel:prerender();assert(not stencil)
+panel:selectItem(#panel.tiles);assert(panel.offset>0)
+local last=panel.tiles[#panel.tiles];assert(last.y+last.h<=panel.offset+panel.viewport)
+panel:onMouseWheel(-1000);assert(panel.offset==0)
+panel:onMouseWheel(1000);assert(panel.offset==panel.contentHeight-panel.viewport)
+panel:onJoypadDirUp({});assert(panel.selected==#panel.tiles-1)
+panel:setSnapshot(nil);panel:prerender();assert(panel.selected==0 and panel.offset==0)
+print('Inventory capture, cache isolation, packing, scrolling and controller checks passed')

@@ -7,7 +7,7 @@ LoadGameScreen = {
 }
 SaveManagerModel = {}
 dofile('42/media/lua/client/SaveManager/UI.lua')
-Joypad = { AButton=1, BButton=2, XButton=3, YButton=4 }
+Joypad = { AButton=1, BButton=2, XButton=3, YButton=4, LBumper=5, RBumper=6 }
 dofile('42/media/lua/client/SaveManager/Browser.lua')
 require = realRequire
 local B = SaveManagerBrowser
@@ -17,7 +17,6 @@ local function button(name)
 end
 local browser = {
     playButton=button('play'), backButton=button('back'),
-    previewButton=button('preview'), togglePreview=function() clicked[#clicked+1]='preview' end,
     modsButton=button('mods'), manageMods=function() clicked[#clicked+1]='mods' end,
     deleteButton={clearJoypadButton=function() end},
     searchEntry={unfocus=function() end},
@@ -27,7 +26,7 @@ B.onDetailJoypadDown(panel, Joypad.YButton)
 B.onDetailJoypadDown(panel, Joypad.XButton)
 B.onDetailJoypadDown(panel, Joypad.AButton)
 B.onDetailJoypadDown(panel, Joypad.BButton)
-assert(table.concat(clicked, ',') == 'mods,preview,play,back')
+assert(table.concat(clicked, ',') == 'mods,play,back')
 ISPanelJoypad={onGainJoypadFocus=function(self) self.nativeFocusCalled=true end}
 panel.setISButtonForA=function() end
 panel.setISButtonForB=function() end
@@ -36,13 +35,13 @@ panel.setISButtonForY = function(self, value) self.ISButtonY=value end
 B.onGainJoypadFocus_child(panel, {})
 assert(panel.nativeFocusCalled)
 assert(panel.ISButtonY == browser.modsButton, 'Y hint/action must target Manage Mods')
-assert(panel.ISButtonX == browser.previewButton, 'X must switch the preview without restoring More')
+assert(panel.ISButtonX == nil, 'The removed preview toggle must not have an X hint')
 clicked={}
 B.close(browser)
 assert(table.concat(clicked, ',')=='back', 'Close must use the normal browser exit')
 -- Controller navigation reaches Delete; A opens confirmation and B exits.
 local nav=setmetatable({}, {__index=B})
-for _,name in ipairs({'listbox','searchEntry','sortBox','backButton','deleteButton','modsButton','playButton','closeButton','previewButton'}) do
+for _,name in ipairs({'listbox','searchEntry','sortBox','backButton','deleteButton','modsButton','playButton','closeButton'}) do
     nav[name]=button(name)
 end
 nav.selectedSave=function() return {} end
@@ -54,15 +53,25 @@ nav:onJoypadDown_Descendant(nav.deleteButton,Joypad.AButton,{})
 nav:onJoypadDown_Descendant(nav.deleteButton,Joypad.BButton,{})
 assert(table.concat(clicked,',')=='deleteButton,backButton')
 assert(nav.deleteButton.joypadNavigate.right==nav.modsButton)
-assert(nav.listbox.joypadNavigate.right==nav.previewButton)
-assert(nav.modsButton.joypadNavigate.up==nav.previewButton)
+assert(nav.listbox.joypadNavigate.right==nav.listbox)
+assert(nav.modsButton.joypadNavigate.up==nav.listbox)
 nav.hasAppearance=true;nav.avatar={};nav:onJoypadNavigateStart_Descendant()
 assert(nav.listbox.joypadNavigate.right==nav.avatar)
-assert(nav.avatar.joypadNavigate.down==nav.previewButton)
-assert(nav.playButton.joypadNavigate.up==nav.previewButton)
+assert(nav.avatar.joypadNavigate.down==nav.modsButton)
+assert(nav.playButton.joypadNavigate.up==nav.avatar)
+nav.inventoryPanel={}
+nav:onJoypadNavigateStart_Descendant()
+assert(nav.avatar.joypadNavigate.right==nav.inventoryPanel)
+assert(nav.sortBox.joypadNavigate.right==nav.inventoryPanel)
+assert(nav.inventoryPanel.joypadNavigate.down==nav.modsButton)
+nav.inventoryPanel=nil
 clicked={}
 nav:onJoypadDown_Descendant(nav.sortBox,Joypad.BButton,{})
 assert(table.concat(clicked,',')=='backButton', 'B must also work after navigating to Sort')
+assert(B.checkRotationTriggers==nil, 'Triggers must not rotate the preview')
+assert(B.onJoypadButtonReleased==nil and B.onJoypadButtonReleased_Descendant==nil,
+    'Bumper release handling must remain native')
+assert(B.togglePreview==nil and B.checkPreviewTrigger==nil, 'Preview switching must stay removed')
 local opened = false
 local selectedBrowser = {
     selectedSave=function() return {folder='Sandbox/Selected'} end,

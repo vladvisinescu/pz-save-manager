@@ -27,7 +27,6 @@ function M.detailRows(save)
     local player = M.primaryCharacter(save)
     if player then
         rows[#rows + 1] = "Survivor: " .. player.name
-        if player.isDead ~= nil then rows[#rows + 1] = "Status: " .. (player.isDead and "Deceased" or "Alive") end
     end
     if #(save.players or {}) > 1 then
         local alive, dead = 0, 0

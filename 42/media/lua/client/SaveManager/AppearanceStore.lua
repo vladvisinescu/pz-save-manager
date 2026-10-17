@@ -124,36 +124,6 @@ function S.read(save)
     return ok and closed and result or nil
 end
 
--- A separate, tiny per-world preference survives snapshot invalidation and
--- game restarts. The full folder is checked inside the generated cache file.
-function S.readView(folder)
-    local path=S.path(folder)
-    if not path then return "character" end
-    local reader
-    local ok,view=pcall(function()
-        reader=getFileReader(path:gsub("%.txt$",".view.txt"),false)
-        if not reader then return "character" end
-        local header,savedFolder,value=reader:readLine(),reader:readLine(),reader:readLine()
-        if header~="SMVIEW1" or savedFolder~=folder or reader:readLine()~=nil or
-            (value~="character" and value~="thumbnail") then return "character" end
-        return value
-    end)
-    local closed=not reader or pcall(function() reader:close() end)
-    return ok and closed and view or "character"
-end
-function S.writeView(folder,view)
-    local path=S.path(folder)
-    if not path or not line(folder) or (view~="character" and view~="thumbnail") then return false end
-    local writer
-    local ok=pcall(function()
-        writer=getFileWriter(path:gsub("%.txt$",".view.txt"),true,false)
-        if not writer then error("No preference writer") end
-        writer:writeln("SMVIEW1");writer:writeln(folder);writer:writeln(view)
-    end)
-    local closed=writer and pcall(function() writer:close() end)
-    return ok and closed or false
-end
-
 local function currentFolder()
     if isClient() or isServer() then return nil end
     local world=getWorld()

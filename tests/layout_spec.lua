@@ -61,7 +61,6 @@ b.searchLabel.name='Search saves'
 child(b,'listbox',400,400,true)
 b.listbox.items={};b.listbox.selected=1
 child(b,'infoPanel',400,400)
-b.previewButton=child(b.infoPanel,'previewButton')
 local p=widget(800,600)
 setmetatable(p,{__index=SaveManagerModScreen})
 for _,key in ipairs({'search','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do child(p,key) end
@@ -83,7 +82,6 @@ for _,size in ipairs({{1280,800},{1920,1080},{1024,768},{1280,800}}) do
             lastRight=b[key].x+b[key].width
         end
         scrollbar(b.listbox);
-        contained(b.previewButton,b.infoPanel)
         for _,key in ipairs({'search','list','detailPanel','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do contained(p[key],p) end
         scrollbar(p.list)
         contained(p.toggleButton,p.detailPanel)
@@ -172,6 +170,19 @@ assert(labelsDrawn[2].r<labelsDrawn[1].r)
 assert(labelsDrawn[3].value=='LAST PLAYED: YESTERDAY' and labelsDrawn[3].font==UIFont.Small)
 assert(labelsDrawn[3].y>labelsDrawn[1].y and labelsDrawn[3].r<labelsDrawn[2].r)
 
+-- Death is conveyed beside the name; living survivors have no status row/icon.
+local skull={}
+getTexture=function(path) assert(path=='media/ui/Skull1.png');return skull end
+local icons={}
+list.drawTextureScaled=function(_,texture,x,y,w,h) icons[#icons+1]={texture=texture,x=x,y=y,w=w,h=h} end
+labelsDrawn={}
+SaveManagerUI.characterHeading(list,'Former','Sandbox',true,12,14,360)
+assert(#icons==1 and icons[1].texture==skull)
+assert(labelsDrawn[1].y==labelsDrawn[2].y and labelsDrawn[2].r<labelsDrawn[1].r)
+assert(icons[1].x>labelsDrawn[1].x and icons[1].x+icons[1].w<labelsDrawn[2].x)
+SaveManagerUI.characterHeading(list,'Living','Sandbox',false,12,14,360)
+assert(#icons==1)
+
 -- Actionable warnings belong below the thumbnail, with no routine check chatter.
 ISPanelJoypad.prerender=function() end
 b.listbox.items={{item=save}};b.detailSave=save;b.selectedMods={{},{}}
@@ -197,9 +208,9 @@ for _,hasProblems in ipairs({true,false}) do
         end
     end
     assert(problems==(hasProblems and 2 or 0))
-    assert(metadata==4)
+    assert(metadata==2)
 end
--- A full-body preview must leave the outfit label and warnings
+-- A full-body preview must leave warnings
 -- inside the pane at Deck resolution and with larger text.
 SaveManagerAppearance=dofile('42/media/lua/client/SaveManager/Appearance.lua')
 b.avatar=child(b.infoPanel,'avatar',200,350)
@@ -211,13 +222,29 @@ for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
     for _,size in ipairs({16,22}) do
         fontSize=size
         b:onResolutionChange();flush(b)
-        contained(b.previewButton,b.infoPanel)
         contained(b.avatar,b.infoPanel)
         contained(b.avatar.avatarPanel,b.avatar)
         contained(b.avatar.turnLeftButton,b.avatar)
         contained(b.avatar.turnRightButton,b.avatar)
-        assert(b.avatar.y+b.avatar.height+fontSize<b.detailsY)
+        assert(b.avatar.y+b.avatar.height<b.detailsY)
         assert(b.detailsY+3*(fontSize+6)<=b.infoPanel.height)
+    end
+end
+-- Inventory sits beside the mannequin and above the warning area at all sizes.
+b.inventoryPanel=child(b.infoPanel,'inventoryPanel',200,250)
+for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
+    sw,sh=resolution[1],resolution[2]
+    for _,size in ipairs({16,22}) do
+        fontSize=size
+        for _,appearance in ipairs({false,true}) do
+            b.hasAppearance=appearance
+            b:onResolutionChange();flush(b)
+            contained(b.inventoryPanel,b.infoPanel)
+            assert(b.inventoryPanel.x>=b.previewSize+28)
+            assert(b.inventoryPanel.y>=104+#SaveManagerModel.detailRows(save)*(size+6)-(size+6))
+            assert(b.inventoryPanel.y+b.inventoryPanel.height<b.detailsY)
+            assert(b.inventoryPanel.width>=200 and b.inventoryPanel.height>=150)
+        end
     end
 end
 print('Save Manager layout, status dot, and text checks passed')

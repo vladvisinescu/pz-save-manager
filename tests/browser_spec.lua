@@ -8,6 +8,10 @@ dofile('42/media/lua/client/SaveManager/Browser.lua')
 require = realRequire
 local B = SaveManagerBrowser
 local invalidated={}
+local inventoryInvalidated={}
+SaveManagerInventoryStore={write=function(folder,snapshot)
+    assert(snapshot==nil);inventoryInvalidated[#inventoryInvalidated+1]=folder
+end}
 SaveManagerAppearanceStore={write=function(folder,snapshot)
     assert(snapshot==nil);invalidated[#invalidated+1]=folder
 end}
@@ -85,6 +89,7 @@ end
 modal.onclick(b,{internal='YES'},modal.param1)
 assert(deleted=='Sandbox/B')
 assert(#invalidated==1 and invalidated[1]=='Sandbox/B')
+assert(#inventoryInvalidated==1 and inventoryInvalidated[1]=='Sandbox/B')
 query='B';b:rebuild()
 assert(#b.listbox.items==0, 'A deleted save must not reappear after filtering')
 query='';b:rebuild()
@@ -158,6 +163,7 @@ ISLabel={new=function(_,x,y,h,name) local o=widget(x,y,100,h);o.name=name;return
 ISTextEntryBox={new=function(_,text,x,y,w,h) return widget(x,y,w,h) end}
 ISScrollingListBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISPanelJoypad={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
+SaveManagerInventoryPanel={new=function() return widget(0,0,200,250) end}
 ISComboBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISButton={new=function(_,x,y,w,h,title,target,callback)
     local o=widget(x,y,w,h);o.title=title;o.target=target;o.onclick=callback;return o
@@ -200,19 +206,43 @@ built:keyboard(Keyboard.KEY_Q);assert(rotations==0, 'Typing must not rotate the 
 focused=false
 built:keyboard(Keyboard.KEY_Q);assert(rotations==-1)
 built:keyboard(Keyboard.KEY_E);assert(rotations==0)
--- Preview switching remembers each world independently and never loads it.
-local stored={}
-SaveManagerAppearanceStore.writeView=function(folder,view) stored[folder]=view;return true end
-local preview=setmetatable({canAppearance=true,previewMode="character",previewPreferences={},
-    selectedSave=function() return {folder="Sandbox/A"} end,
-    updateAppearance=function(self,save) self.previewMode=self.previewPreferences[save.folder] end,
-    layoutDetails=function() end}, {__index=B})
-preview:togglePreview();assert(stored["Sandbox/A"]=="thumbnail" and preview.previewMode=="thumbnail")
-preview:togglePreview();assert(stored["Sandbox/A"]=="character")
-preview.canAppearance=false;preview:togglePreview();assert(stored["Sandbox/A"]=="thumbnail")
-preview:togglePreview();assert(stored["Sandbox/A"]=="character")
-preview.canAppearance=true;preview.modal=visible(true)
-preview:togglePreview();assert(stored["Sandbox/A"]=="character")
-preview.modal=nil;SaveManagerAppearanceStore.writeView=function() return false end
-preview:togglePreview();assert(preview.error and preview.previewMode=="thumbnail")
+-- Prefer the model automatically, ignoring legacy thumbnail preferences.
+local snapshot={}
+local cached=snapshot
+SaveManagerAppearanceStore.read=function() return cached end
+SaveManagerAppearanceStore.loadedIDs=function() return {} end
+SaveManagerAppearanceStore.readView=function() error('Legacy preferences must be ignored') end
+local avatar=visible(false)
+local preview=setmetatable({avatar=avatar,previewPreferences={['Sandbox/A']='thumbnail'}}, {__index=B})
+SaveManagerAppearance={widget=function(_,value,_,_,_,_,_,existing)
+    assert(value==snapshot and existing==avatar);return avatar
+end}
+local save={folder='Sandbox/A'}
+preview:updateAppearance(save);assert(preview.hasAppearance and avatar.visible)
+cached=nil;preview:updateAppearance(save);assert(not preview.hasAppearance and not avatar.visible)
+cached=snapshot;SaveManagerAppearance.widget=function() return nil end
+preview:updateAppearance(save);assert(not preview.hasAppearance and preview.appearanceReason:find('thumbnail'))
+-- Cold-start assets must recover without reselecting or loading a world.
+local now,calls,loading=100,0,true
+getTimestamp=function() return now end
+preview.layoutDetails=function() end
+SaveManagerAppearance.widget=function()
+    calls=calls+1
+    if loading then return nil,'loading',true end
+    return avatar
+end
+preview:updateAppearance(save)
+assert(not preview.hasAppearance and preview.appearanceRetry.remaining==20)
+preview:retryAppearance(save);assert(calls==1, 'Do not retry each frame')
+now=101;preview:retryAppearance(save);assert(calls==2 and preview.appearanceRetry.remaining==19)
+loading=false;now=102;preview:retryAppearance(save)
+assert(preview.hasAppearance and preview.appearanceRetry==nil)
+loading=true;preview:updateAppearance(save)
+for i=1,25 do now=now+1;preview:retryAppearance(save) end
+assert(preview.appearanceRetry==nil and calls==24, 'Retries must stop after twenty attempts')
+preview:updateAppearance(save)
+local before=calls
+preview:retryAppearance({folder='Sandbox/Other'})
+assert(preview.appearanceRetry==nil and calls==before, 'Never rebuild the previous selection')
+assert(built.previewButton==nil and B.togglePreview==nil)
 print('Save Manager browser state checks passed')

@@ -65,21 +65,6 @@ assert(not S.read(save),'A partial write must never become a preview')
 assert(S.write(folder,snapshot))
 assert(S.write(folder,nil) and not S.read(save))
 
--- Per-save presentation choice survives appearance invalidation and reload.
-assert(S.readView(folder)=="character")
-assert(S.writeView(folder,"thumbnail") and S.readView(folder)=="thumbnail")
-assert(S.readView("Sandbox/Other")=="character")
-assert(S.write(folder,nil) and S.readView(folder)=="thumbnail")
-local viewPath=S.path(folder):gsub("%.txt$",".view.txt")
-disk[viewPath][2]="Sandbox/Other";assert(S.readView(folder)=="character")
-assert(S.writeView(folder,"thumbnail"))
-disk[viewPath][4]="extra";assert(S.readView(folder)=="character")
-assert(not S.writeView(folder,"arbitrary") and not S.writeView("bad\nfolder","thumbnail"))
-writeFailure=true;assert(not S.writeView(folder,"thumbnail"));writeFailure=false
-assert(S.readView(folder)=="character", 'Partial preference writes must use the default')
-assert(S.writeView(folder,"thumbnail"))
-readFailure=true;assert(S.readView(folder)=="character");readFailure=false
-assert(S.writeView(folder,"character") and S.readView(folder)=="character")
 local many=copy(snapshot);many.mods={}
 for i=1,50 do many.mods[i]="Mod"..i end
 local encoded=assert(S.encode(many));assert(#S.decode(encoded,folder,build).mods==50)
