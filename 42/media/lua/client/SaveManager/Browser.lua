@@ -17,7 +17,10 @@ local clipped, bounds = SaveManagerUI.clipped, SaveManagerUI.bounds
 local function detailRows(browser,save)
     local rows=M.detailRows(save)
     if rows[1] and rows[1]:sub(1,10)=="Survivor: " then table.remove(rows,1) end
-    return rows
+    local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary) or {}
+    local count=#quiet
+    for _,row in ipairs(rows) do quiet[#quiet+1]=row end
+    return quiet,count
 end
 local function showRoster(browser,save)
     return save and #(save.players or {})>((browser.hasAppearance or browser.modelAvailable) and 1 or 0)
@@ -206,7 +209,7 @@ function B:updateAppearance(save,retrying)
     if not retrying then self.appearanceRetry=nil;self.appearanceStarted=started end
     self.hasAppearance=false
     self.modelAvailable=false;self.appearanceLoading=false;self.appearanceReveal=nil
-    self.appearanceReason=nil
+    self.appearanceReason=nil;self.characterSummary=nil
     if self.avatar then self.avatar:setVisible(false) end
     if save.problem then return end
     if not SaveManagerAppearanceStore.enabledForSave(save) then
@@ -220,8 +223,10 @@ function B:updateAppearance(save,retrying)
         self.appearanceReason="Character preview available after playing and saving"
         return
     end
+    local ids=SaveManagerAppearanceStore.loadedIDs()
+    if SaveManagerAppearance.validate and SaveManagerAppearance.validate(save,snapshot,ids) then self.characterSummary=snapshot.summary end
     local warm=SaveManagerPreviewWarmup and SaveManagerPreviewWarmup.peek(MainScreen.instance)
-    local avatar,reason,pending,assets=SaveManagerAppearance.widget(save,snapshot,SaveManagerAppearanceStore.loadedIDs(),
+    local avatar,reason,pending,assets=SaveManagerAppearance.widget(save,snapshot,ids,
         12,12,200,350,self.avatar or warm)
     if pending then
         self.modelAvailable=true;self.appearanceLoading=true
@@ -381,8 +386,11 @@ function B:drawDetails(panel)
     SaveManagerUI.characterHeading(panel,M.characterName(save),save.gameMode,survivor and survivor.isDead,x,14,width)
     clipped(panel,save.lastPlayed,x,20+getTextManager():getFontHeight(UIFont.Medium),width,UIFont.Small,0.49,0.55,0.51)
     local line = getTextManager():getFontHeight(UIFont.Small) + 6
-    for index, detail in ipairs(detailRows(self,save)) do
-        clipped(panel, detail, x, self.metadataY + (index - 1) * line, width, UIFont.Small, 0.73, 0.78, 0.74)
+    local rows,quiet=detailRows(self,save)
+    for index,detail in ipairs(rows) do
+        local muted=index<=quiet
+        clipped(panel,detail,x,self.metadataY+(index-1)*line,width,UIFont.Small,
+            muted and 0.49 or 0.73,muted and 0.55 or 0.78,muted and 0.51 or 0.74)
     end
     local detailY = self.detailsY
     if showRoster(self,save) then

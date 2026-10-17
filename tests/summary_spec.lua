@@ -1,0 +1,33 @@
+local S=dofile('42/media/lua/client/SaveManager/Summary.lua')
+local zone={getType=function() return 'TownZone' end,getName=function() return 'Riverside' end}
+local data={['Fav:Axe']=12,['Fav:GunsOfMarz AK-74']=37,['Fav:Bad']=-5,['Other']=999}
+local player={getHoursSurvived=function() return 54 end,getZombieKills=function() return 137 end,
+    getX=function() return 100.9 end,getY=function() return 201.1 end,
+    getSquare=function() return {getZone=function() return zone end} end,
+    getModData=function() return data end}
+local summary=S.capture(player)
+assert(summary.location=='Riverside · 100, 201' and summary.hours==54 and summary.kills==137)
+assert(summary.weapons[1]=='GunsOfMarz AK-74' and data['Fav:GunsOfMarz AK-74']==37)
+local rows=S.rows(summary)
+assert(#rows==4 and rows[2]=='Survived 2.2d · 137 kills' and rows[3]=='Favourite #1: GunsOfMarz AK-74' and rows[4]=='Favourite #2: Axe')
+zone.getName=function() return '' end
+assert(S.capture(player).location=='Urban area · 100, 201')
+player.getSquare=function() error('unavailable') end
+assert(S.capture(player).location=='100, 201')
+player.getHoursSurvived=function() error('unavailable') end
+assert(S.capture(player).kills==137 and S.capture(player).weapons[1]==summary.weapons[1])
+player.getModData=function() return {['Fav:Z']=9,['Fav:A']=9,['Fav:Invalid']=math.huge,[1]=45} end
+assert(S.capture(player).weapons[1]=='A', 'Ties should be stable; unrelated/malformed mod data must be ignored')
+player.getModData=function() return {['Fav:A']=1,['Fav:B']=5,['Fav:C']=3,['Fav:D']=7,['Fav:E']=9} end
+assert(table.concat(S.capture(player).weapons,',')=='E,D,B')
+player.getModData=function() error('unavailable') end
+player.getZombieKills=function() return -1 end
+player.getX=function() return math.huge end
+assert(#S.rows(S.capture(player))==0)
+assert(not S.capture(nil) and #S.rows(nil)==0)
+player.getX=function() return 10 end
+player.getSquare=function() return {getZone=function() return zone end} end
+zone.getName=function() return string.rep('x',800)..'\nNew line' end
+assert(#S.capture(player).location<512)
+assert(not S.valid(0/0,1e9) and not S.valid(math.huge,1e9))
+print('Save summary capture, native favourite weapon, failure isolation and presentation checks passed')

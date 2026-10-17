@@ -1,7 +1,9 @@
 require "SaveManager/Appearance"
+require "SaveManager/Summary"
 SaveManagerAppearanceStore = {}
 local S,P = SaveManagerAppearanceStore,SaveManagerAppearance
 local HEADER = "SMAPPEARANCE1"
+local SUMMARY_HEADER = "SMAPPEARANCE2"
 
 -- Only a generated filename reaches the native Lua-cache writer. The complete
 -- folder is also checked inside the file, so a hash collision cannot cross saves.
@@ -39,12 +41,32 @@ function S.encode(snapshot)
         end
         if entries~=#values then return nil end
     end
-    local lines={HEADER,snapshot.folder,snapshot.forename,snapshot.surname,
+    local summary=snapshot.summary
+    if summary and (type(summary)~="table" or not line(summary.location) or #summary.location>512 or
+        (summary.hours~=nil and (type(summary.hours)~="number" or summary.hours~=summary.hours or summary.hours<0 or summary.hours>1000000000)) or
+        (summary.kills~=nil and (type(summary.kills)~="number" or not count(summary.kills,2147483647)))) then return nil end
+    if summary and summary.weapons then
+        if type(summary.weapons)~="table" or #summary.weapons>3 then return nil end
+        local entries=0
+        for index,name in pairs(summary.weapons) do
+            if type(index)~="number" or not count(index,3) or index<1 or index>#summary.weapons or
+                not line(name) or #name==0 or #name>128 then return nil end
+            entries=entries+1
+        end
+        if entries~=#summary.weapons then return nil end
+    end
+    local lines={summary and SUMMARY_HEADER or HEADER,snapshot.folder,snapshot.forename,snapshot.surname,
         tostring(snapshot.female),snapshot.human,tostring(#snapshot.clothing),
         tostring(#snapshot.mods),snapshot.build,snapshot.capturedAt,snapshot.saveDate}
     if #lines~=11 then return nil end
     for _,value in ipairs(snapshot.clothing) do lines[#lines+1]=value end
     for _,value in ipairs(snapshot.mods) do lines[#lines+1]=value end
+    if summary then
+        lines[#lines+1]=summary.location
+        lines[#lines+1]=summary.hours~=nil and tostring(summary.hours) or ""
+        lines[#lines+1]=summary.kills~=nil and tostring(summary.kills) or ""
+        for i=1,3 do lines[#lines+1]=summary.weapons and summary.weapons[i] or "" end
+    end
     local total=0
     for _,value in ipairs(lines) do
         if not line(value) then return nil end
@@ -55,21 +77,36 @@ function S.encode(snapshot)
 end
 
 function S.decode(lines,folder,build)
-    if type(lines)~="table" or #lines<11 or #lines>331 then return nil end
+    if type(lines)~="table" or #lines<11 or #lines>337 then return nil end
     local total=0
     for _,value in ipairs(lines) do
         if not line(value) then return nil end
         total=total+#value
     end
-    if total>65536 or lines[1]~=HEADER or lines[2]~=folder or lines[9]~=build or
+    if total>65536 or (lines[1]~=HEADER and lines[1]~=SUMMARY_HEADER) or lines[2]~=folder or lines[9]~=build or
         (lines[5]~="true" and lines[5]~="false") then return nil end
     local clothes,mods=count(lines[7],64),count(lines[8],256)
-    if not clothes or not mods or #lines~=11+clothes+mods then return nil end
+    local hasSummary=lines[1]==SUMMARY_HEADER
+    if not clothes or not mods or #lines~=11+clothes+mods+(hasSummary and 6 or 0) then return nil end
     local snapshot={version=1,folder=folder,forename=lines[3],surname=lines[4],
         female=lines[5]=="true",human=lines[6],clothing={},mods={},build=lines[9],
         capturedAt=lines[10],saveDate=lines[11]}
     for i=1,clothes do snapshot.clothing[i]=lines[11+i] end
     for i=1,mods do snapshot.mods[i]=lines[11+clothes+i] end
+    if hasSummary then
+        local at=11+clothes+mods
+        local hours,kills=lines[at+2],lines[at+3]
+        if (hours~="" and not tonumber(hours)) or (kills~="" and not tonumber(kills)) then return nil end
+        snapshot.summary={location=lines[at+1],hours=tonumber(hours),kills=tonumber(kills),weapons={}}
+        for i=1,3 do
+            local name=lines[at+3+i]
+            if name~="" then
+                if #snapshot.summary.weapons~=i-1 then return nil end
+                snapshot.summary.weapons[i]=name
+            end
+        end
+        if not S.encode(snapshot) then return nil end
+    end
     return snapshot
 end
 
@@ -137,7 +174,7 @@ function S.read(save)
         reader=getFileReader(path,false)
         if not reader then return nil end
         local lines,total={},0
-        for i=1,332 do
+        for i=1,338 do
             local value=reader:readLine()
             if not value then break end
             if not line(value) then return nil end
@@ -186,6 +223,7 @@ function S.onPostSave()
             save.folder=folder
             if not P.validate(save,snapshot,ids) then snapshot=nil
             else
+                if SaveManagerSummary then snapshot.summary=SaveManagerSummary.capture(getSpecificPlayer(0)) end
                 snapshot.build=getCore():getVersion()
                 snapshot.capturedAt=tostring(getTimestamp())
                 snapshot.saveDate=save.lastPlayed

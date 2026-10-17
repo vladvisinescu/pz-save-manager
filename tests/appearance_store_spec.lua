@@ -143,3 +143,32 @@ end
 local beforeRead=reads
 assert(S.read(windowsSave) and reads==beforeRead+1, 'Oldest decoded capture must be evicted')
 print('Appearance persistence, invalidation, bounds, corruption and cross-save isolation checks passed')
+-- Optional summaries extend captures without invalidating existing outfits.
+local richer=copy(snapshot)
+richer.summary={location='Forest · 100, 201',hours=54.75,kills=137,weapons={'GunsOfMarz AK-74','Axe','Hammer'}}
+local newer=assert(S.encode(richer))
+assert(newer[1]=='SMAPPEARANCE2' and lines[1]=='SMAPPEARANCE1')
+local decoded=assert(S.decode(newer,folder,build))
+assert(decoded.summary.weapons[3]==richer.summary.weapons[3] and decoded.summary.hours==54.75)
+assert(not S.decode(lines,folder,build).summary)
+for _,value in ipairs({-1,1000000000.1,math.huge,0/0}) do
+    richer.summary.hours=value;assert(not S.encode(richer))
+end
+richer.summary.hours=nil
+richer.summary.weapons={'Injected\nline'};assert(not S.encode(richer))
+richer.summary.weapons={[2]='Axe'};assert(not S.encode(richer))
+richer.summary.weapons={'A','B','C','D'};assert(not S.encode(richer))
+richer.summary.weapons=nil;richer.summary.kills=0.5;assert(not S.encode(richer))
+richer.summary.kills=nil;assert(S.encode(richer))
+local broken=copy(newer);broken[#broken-3]='garbage';assert(not S.decode(broken,folder,build))
+broken=copy(newer);table.remove(broken);assert(not S.decode(broken,folder,build))
+-- The normal save callback captures summary data, never menu selection.
+SaveManagerSummary=dofile('42/media/lua/client/SaveManager/Summary.lua')
+getSpecificPlayer=function() return {getHoursSurvived=function() return 48 end,getZombieKills=function() return 5 end,
+    getModData=function() return {['Fav:Axe']=10} end} end
+callbacks.save()
+local captured=assert(S.read(windowsSave))
+assert(captured.summary.hours==48 and captured.summary.kills==5 and captured.summary.weapons[1]=='Axe')
+print('Summary persistence, legacy captures, validation and save lifecycle checks passed')
+
+local gap=copy(newer);gap[#gap-2]='';assert(not S.decode(gap,folder,build), 'Sparse favourite rankings must be rejected')
