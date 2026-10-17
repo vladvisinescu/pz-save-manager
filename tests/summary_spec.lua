@@ -12,8 +12,8 @@ local summary=S.capture(player)
 assert(summary.location=='Riverside · 100, 201' and summary.hours==54 and summary.kills==137)
 assert(summary.weapons[1]=='GunsOfMarz AK-74' and data['Fav:GunsOfMarz AK-74']==37)
 local rows=S.rows(summary)
-assert(#rows==2 and #rows[2]==3 and rows[2][1].text=='2.2 days' and rows[2][2].text=='137 kills' and rows[2][3].text=='Favourite: GunsOfMarz AK-74')
-assert(#S.rows(summary,140)==4, 'Narrow panels wrap whole tokens')
+assert(#rows==2 and #rows[1]==2 and rows[1][1].text=='2.2 days' and rows[1][2].text=='137 kills' and #rows[2]==1 and rows[2][1].text=='Favourite: GunsOfMarz AK-74')
+assert(#S.rows(summary,140)==3, 'Narrow panels wrap whole tokens')
 zone.getName=function() return '' end
 assert(S.capture(player).location=='Urban area · 100, 201')
 player.getSquare=function() error('unavailable') end
@@ -43,7 +43,7 @@ getAllItems=function() return {size=function() return 1 end,get=function() retur
 getTexture=function(path) return path=='Item_MarzAK74' and texture or nil end
 assert(S.weaponTexture(summary)==texture)
 local packed=S.rows(summary,1000,texture)
-assert(packed[2][3].texture==texture)
+assert(packed[2][1].texture==texture)
 script.getDisplayName=function() return 'Other weapon' end
 assert(not S.weaponTexture(summary), 'Missing modded scripts keep the name without an incorrect icon')
 -- Wide weapon art keeps its aspect ratio; compact tokens stay inside the pane.

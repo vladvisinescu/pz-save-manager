@@ -79,9 +79,9 @@ function S.weaponTexture(summary)
     end)
     return ok and texture or nil
 end
-local paths={location='media/ui/Sidebar/64/Map_On_64.png',hours='media/ui/pvpicon_clock.png',kills='media/ui/Skull1.png'}
+local paths={hours='media/ui/pvpicon_clock.png',kills='media/ui/Skull1.png'}
 -- Pack small inline tokens; keep whole tokens together when a large font or
--- narrow panel needs another line. The location stays independently readable.
+-- narrow panel needs another line. The favourite always has its own line.
 function S.rows(summary,width,weaponTexture)
     local rows={}
     if not summary then return rows end
@@ -93,14 +93,9 @@ function S.rows(summary,width,weaponTexture)
         end
         return {text=text,texture=texture,w=math.min(width,getTextManager():MeasureStringX(UIFont.Small,text)+(texture and size+5 or 0))}
     end
-    if summary.location and summary.location~='' then
-        rows[#rows+1]={token(summary.location,'location')}
-    end
     local tokens={}
     if S.valid(summary.hours,1000000000) then tokens[#tokens+1]=token(string.format('%.1f days',summary.hours/24),'hours') end
     if S.valid(summary.kills,2147483647) then tokens[#tokens+1]=token(string.format('%d %s',summary.kills,summary.kills==1 and 'kill' or 'kills'),'kills') end
-    local name=summary.weapons and summary.weapons[1]
-    if name then tokens[#tokens+1]=token('Favourite: '..name,'weapon',weaponTexture) end
     local row,used={},0
     for _,entry in ipairs(tokens) do
         if #row>0 and used+14+entry.w>width then rows[#rows+1]=row;row={};used=0 end
@@ -108,6 +103,8 @@ function S.rows(summary,width,weaponTexture)
         used=used+(used>0 and 14 or 0)+entry.w
     end
     if #row>0 then rows[#rows+1]=row end
+    local name=summary.weapons and summary.weapons[1]
+    if name then rows[#rows+1]={token('Favourite: '..name,'weapon',weaponTexture)} end
     return rows
 end
 function S.draw(ui,row,x,y,width)

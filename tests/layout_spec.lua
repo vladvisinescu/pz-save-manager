@@ -277,7 +277,7 @@ for _,size in ipairs({16,22}) do
     fontSize=size;sw=1280;sh=800
     b:onResolutionChange();flush(b)
     summaryDrawn={};b:drawDetails(b.infoPanel)
-    assert(#summaryDrawn==4)
+    assert(#summaryDrawn==3)
     for _,row in ipairs(summaryDrawn) do
         assert(row.font==UIFont.Small and row.r<0.6)
         assert(row.y+size<b.inventoryPanel.y)

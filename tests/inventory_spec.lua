@@ -203,8 +203,8 @@ end}
 local drawn={}
 panel.drawText=function(_,text) drawn[#drawn+1]=text end
 panel:setSnapshot(capture);panel:prerender()
-assert(panel.bottom==panel.height and panel.top==panel.layoutLine+8, 'Only the heading gap may reserve grid space')
-assert(drawn[1]=='Inventory')
+assert(panel.bottom==panel.height and panel.top==0, 'The grid must use the removed heading space')
+for _,text in ipairs(drawn) do assert(text~='Inventory', 'No inventory heading') end
 for _,text in ipairs(drawn) do
     assert(text~='Select an item to inspect' and text~='Scroll / D-pad to browse' and not text:find('Carried  /'))
 end
