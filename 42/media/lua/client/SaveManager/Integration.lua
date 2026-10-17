@@ -1,0 +1,76 @@
+require "OptionScreens/MainScreen"
+require "SaveManager/Browser"
+if isDemo() then return end
+
+local nativeMenu = MainScreen.onMenuItemMouseDownMainMenu
+local function openBrowser(item, x, y)
+    local main = MainScreen.instance
+    local native = main.saveManagerNative or main.loadScreen
+    main.saveManagerNative = native
+    if not main.saveManagerBrowser then
+        local browser = SaveManagerBrowser:new(0, 0, math.floor(main.width*0.94), math.floor(main.height*0.92))
+        browser:initialise()
+        browser:create()
+        browser:setAnchorRight(false); browser:setAnchorBottom(false)
+        browser:onResolutionChange()
+        browser.nativeScreen = native
+        main:addChild(browser)
+        main.saveManagerBrowser = browser
+    end
+    main.loadScreen = main.saveManagerBrowser
+    LoadGameScreen.instance = main.loadScreen
+    nativeMenu({internal = "LOAD"}, x, y)
+end
+MainScreen.onMenuItemMouseDownMainMenu = function(item, x, y)
+    if item.internal == "LOAD" then
+        return openBrowser(item, x, y)
+    end
+    return nativeMenu(item, x, y)
+end
+
+local instantiate = MainScreen.instantiate
+function MainScreen:instantiate()
+    instantiate(self)
+    if self.inGame or not self.loadOption then return end
+    -- Keep the browser available even with no saves and let native controller
+    -- navigation select the existing Load row without adding another menu item.
+    self.loadOption:setVisible(true)
+    self.defaultJoypadOption = self.loadOption
+end
+
+local resolutionChange = MainScreen.onResolutionChange
+function MainScreen:onResolutionChange(oldw, oldh, neww, newh)
+    resolutionChange(self, oldw, oldh, neww, newh)
+    -- The browser persists while native Load owns loadScreen again.
+    if self.saveManagerBrowser and self.loadScreen ~= self.saveManagerBrowser then
+        self.saveManagerBrowser:onResolutionChange(oldw, oldh, neww, newh)
+    end
+end
+
+Events.OnModsModified.Add(function()
+    local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser
+    if not browser then return end
+    browser.detailSave = nil
+    for _, save in ipairs(browser.saves or {}) do
+        save.mapsAvailable = nil
+        save.checked = nil
+        save.problem = nil
+        save.unavailable = nil
+    end
+end)
+
+-- The native global handler navigates even while an entry is focused.
+Events.OnKeyPressed.Remove(LoadGameScreen.OnKeyPressed)
+Events.OnKeyPressed.Add(function(key)
+    local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser
+    if browser and browser.modScreen and browser.modScreen:isReallyVisible() then
+        browser.modScreen:keyboard(key)
+        return
+    end
+    local screen = LoadGameScreen.instance
+    if screen and MainScreen.instance and screen == MainScreen.instance.saveManagerBrowser then
+        if screen:isReallyVisible() then screen:keyboard(key) end
+        return
+    end
+    LoadGameScreen.OnKeyPressed(key)
+end)

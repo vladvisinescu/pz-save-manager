@@ -1,0 +1,223 @@
+local realRequire=require
+require=function() end
+isDemo=function() return false end
+UIFont={Small='small',Medium='medium'}
+local sw,sh,fontSize=1280,800,16
+getCore=function() return {getScreenWidth=function() return sw end,getScreenHeight=function() return sh end} end
+getTextManager=function()
+    return {
+        getFontHeight=function(_,font) return font=='medium' and fontSize+4 or fontSize end,
+        MeasureStringX=function(_,font,value) return #value*(font=='medium' and fontSize/2 or 1) end,
+    }
+end
+LoadGameScreen={derive=function() return {} end}
+ISPanelJoypad={derive=function() return {} end}
+dofile('42/media/lua/client/SaveManager/UI.lua')
+dofile('42/media/lua/client/SaveManager/Model.lua')
+dofile('42/media/lua/client/SaveManager/Browser.lua')
+dofile('42/media/lua/client/SaveManager/ModScreen.lua')
+require=realRequire
+
+local function widget(w,h)
+    local o={x=0,y=0,width=w or 100,height=h or 100,children={},anchorLeft=false,anchorRight=true,anchorTop=false,anchorBottom=true}
+    function o:setX(x) self.x=x end
+    function o:setY(y) self.y=y end
+    function o:setWidth(v) self.dw=(self.dw or 0)+v-self.width;self.width=v end
+    function o:setHeight(v) self.dh=(self.dh or 0)+v-self.height;self.height=v end
+    function o:setVisible(v) self.visible=v end
+    function o:setTitle(v) self.title=v end
+    function o:setAnchorLeft(v) self.anchorLeft=v end
+    function o:setAnchorRight(v) self.anchorRight=v end
+    function o:setAnchorTop(v) self.anchorTop=v end
+    function o:setAnchorBottom(v) self.anchorBottom=v end
+    return o
+end
+local function child(parent,key,w,h,scroll)
+    local o=widget(w,h);parent[key]=o;parent.children[#parent.children+1]=o
+    if scroll then child(o,'vscroll',17,h) end
+    return o
+end
+-- Simulate the deferred parent resize which previously displaced buttons/bars.
+local function flush(ui)
+    for _,c in ipairs(ui.children) do
+        if c.anchorRight and not c.anchorLeft then c.x=c.x+(ui.dw or 0) end
+        if c.anchorBottom and not c.anchorTop then c.y=c.y+(ui.dh or 0) end
+        flush(c)
+    end
+    ui.dw=0;ui.dh=0
+end
+local function contained(c,parent)
+    assert(c.x>=0 and c.y>=0 and c.width>0 and c.height>0)
+    assert(c.x+c.width<=parent.width+1 and c.y+c.height<=parent.height+1)
+end
+local function scrollbar(list)
+    assert(list.vscroll.x==list.width-16 and list.vscroll.y==0)
+    assert(list.vscroll.height==list.height)
+end
+local b=widget(900,600)
+setmetatable(b,{__index=SaveManagerBrowser})
+for _,key in ipairs({'searchLabel','searchEntry','sortBox','backButton','playButton','modsButton','deleteButton','closeButton'}) do child(b,key) end
+b.searchLabel.name='Search saves'
+child(b,'listbox',400,400,true)
+b.listbox.items={};b.listbox.selected=1
+child(b,'infoPanel',400,400)
+b.previewButton=child(b.infoPanel,'previewButton')
+local p=widget(800,600)
+setmetatable(p,{__index=SaveManagerModScreen})
+for _,key in ipairs({'search','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do child(p,key) end
+child(p,'list',600,400,true)
+child(p,'detailPanel',100,100)
+child(p.detailPanel,'toggleButton');p.toggleButton=p.detailPanel.toggleButton
+child(p.detailPanel,'workshopButton');p.workshopButton=p.detailPanel.workshopButton
+for _,size in ipairs({{1280,800},{1920,1080},{1024,768},{1280,800}}) do
+    sw,sh=size[1],size[2]
+    for _,font in ipairs({16,22}) do
+        fontSize=font
+        b:onResolutionChange();p:onResolutionChange();flush(b);flush(p)
+        for _,key in ipairs({'listbox','infoPanel','searchEntry','sortBox','backButton','playButton','modsButton','deleteButton','closeButton'}) do contained(b[key],b) end
+        assert(b.searchEntry.x>=b.searchLabel.x+b.searchLabel.width)
+        assert(b.searchEntry.x+b.searchEntry.width<b.sortBox.x)
+        local lastRight=0
+        for _,key in ipairs({'backButton','deleteButton','modsButton','playButton'}) do
+            assert(b[key].y==b.backButton.y and b[key].x>lastRight)
+            lastRight=b[key].x+b[key].width
+        end
+        scrollbar(b.listbox);
+        contained(b.previewButton,b.infoPanel)
+        for _,key in ipairs({'search','list','detailPanel','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do contained(p[key],p) end
+        scrollbar(p.list)
+        contained(p.toggleButton,p.detailPanel)
+        contained(p.workshopButton,p.detailPanel)
+        assert(p.toggleButton.y+p.toggleButton.height<p.workshopButton.y)
+        assert(p.list.x+p.list.width<p.detailPanel.x)
+        assert(p.cancelButton.x+p.cancelButton.width<p.filterButton.x)
+        assert(p.filterButton.x+p.filterButton.width<p.reviewButton.x)
+        assert(p.reviewButton.x+p.reviewButton.width<p.applyButton.x)
+        assert(p.cancelButton.y==p.applyButton.y and p.filterButton.y==p.applyButton.y and p.reviewButton.y==p.applyButton.y)
+    end
+end
+local drawn
+SaveManagerUI.clipped({drawText=function(_,value) drawn=value end},'猫',0,0,2,UIFont.Small)
+assert(drawn=='', 'Clipping must never leave a partial UTF-8 character')
+-- Close buttons use the native image, not a font-dependent Unicode glyph.
+local close={}
+close.setTitle=function(self,value) self.title=value end
+close.setImage=function(self,value) self.image=value end
+close.forceImageSize=function(self,w,h) self.iconWidth=w;self.iconHeight=h end
+local nativeIcon={}
+getTexture=function(path)
+    assert(path=='media/ui/inventoryPanes/Button_Close.png')
+    return nativeIcon
+end
+SaveManagerUI.setCloseIcon(close)
+assert(close.title=='' and close.image==nativeIcon and close.iconWidth==20 and close.iconHeight==20)
+getTexture=function() return nil end
+SaveManagerUI.setCloseIcon(close)
+assert(close.title=='X', 'Missing close textures must fall back to a supported character')
+-- Decorative icons yield to native hints, return for mouse input, and never
+-- crowd labels at smaller widths or after a title changes.
+local icon, hint, owner = {}, {}, {}
+local frames={}
+local action={width=150,title='Play',font=UIFont.Small,joypadTextureWH=32}
+action.render=function(self)
+    frames[#frames+1]={icon=self.iconTexture,hint=self.joypadTexture,size=self.joypadTextureWH,title=self.title}
+end
+getTexture=function() return icon end
+SaveManagerUI.setActionIcon(action,'native-icon',owner)
+action:render();assert(frames[1].icon==icon and frames[1].size==20 and action.joypadTextureWH==32)
+owner.joyfocus={};action:render();assert(frames[2].icon==nil and frames[2].title=='Play')
+action.isJoypad=true;action.joypadTexture=hint;action:render()
+assert(frames[3].icon==nil and frames[3].hint==hint and frames[3].size==32)
+owner.joyfocus=nil;action.isJoypad=false;action.joypadTexture=nil;action:render()
+assert(frames[4].icon==icon)
+action.width=30;action:render();assert(frames[5].icon==nil)
+action.width=150;action.title=string.rep('long',100);action:render();assert(frames[6].icon==nil)
+getTexture=function() return nil end
+local plain={render=function() end};local originalRender=plain.render
+SaveManagerUI.setActionIcon(plain,'missing-icon',owner)
+assert(plain.render==originalRender, 'Missing icons leave the native text button intact')
+local dot,labels
+local list={selected=0,width=500,itemheight=64,statusDot={}}
+list.drawTextureScaled=function(_,texture,x,y,w,h,a,r,g,b) dot={w=w,h=h,r=r,g=g,b=b} end
+list.drawText=function(_,value) labels=(labels or '')..value end
+for _,active in ipairs({true,false}) do
+    labels=''
+    SaveManagerModScreen.drawRow(list,0,{item={active=active,name='Test mod',id='test',available=true,data={}}})
+    assert(dot.w==28 and dot.h==28)
+    assert(not labels:find('%[ON%]') and not labels:find('%[OFF%]'))
+    if active then assert(dot.g>dot.r and dot.g>dot.b and dot.g<0.7)
+    else assert(math.abs(dot.r-dot.g)<0.05 and math.abs(dot.g-dot.b)<0.05) end
+end
+list.showChanges=true
+for _,active in ipairs({true,false}) do
+    labels=''
+    SaveManagerModScreen.drawRow(list,0,{item={active=active,changed=true,name='Test mod',id='test',available=true,data={}}})
+    assert(labels:find(active and 'Will enable' or 'Will disable',1,true))
+end
+labels=''
+SaveManagerModScreen.drawRow(list,0,{item={active=true,changed=false,name='Test mod',id='test',available=true,data={}}})
+assert(labels:find('Unchanged',1,true), 'Reverted changes retained in the list must be labelled accurately')
+list.showChanges=false
+-- Save rows contain only a character/mode heading and a quiet uppercase date.
+local labelsDrawn={}
+list.drawRectBorder=function() end
+list.drawText=function(_,value,x,y,r,g,b,a,font)
+    labelsDrawn[#labelsDrawn+1]={value=value,x=x,y=y,r=r,font=font}
+end
+local save={saveName='Folder name',gameMode='Sandbox',lastPlayed='Last played: yesterday',mapName='Muldraugh, KY',difficulty='Hard',players={{name='Garrett',sqlID=1,isDead=false},{name='Former',isDead=true}},problem='Missing maps: Example',unavailable=2,activeMods={}}
+SaveManagerBrowser.drawSave(list,0,{item=save,index=1})
+assert(#labelsDrawn==3 and labelsDrawn[1].value=='Garrett')
+assert(labelsDrawn[2].value=='Sandbox' and labelsDrawn[1].y==labelsDrawn[2].y)
+assert(labelsDrawn[2].r<labelsDrawn[1].r)
+assert(labelsDrawn[3].value=='LAST PLAYED: YESTERDAY' and labelsDrawn[3].font==UIFont.Small)
+assert(labelsDrawn[3].y>labelsDrawn[1].y and labelsDrawn[3].r<labelsDrawn[2].r)
+
+-- Actionable warnings belong below the thumbnail, with no routine check chatter.
+ISPanelJoypad.prerender=function() end
+b.listbox.items={{item=save}};b.detailSave=save;b.selectedMods={{},{}}
+
+b.infoPanel.drawRect=function() end
+b.infoPanel.drawText=list.drawText
+for _,hasProblems in ipairs({true,false}) do
+    save.problem=hasProblems and 'Missing maps: Example' or nil
+    save.unavailable=hasProblems and 2 or 0
+    labelsDrawn={};b:layoutDetails();b:drawDetails(b.infoPanel)
+    local problems,metadata=0,0
+    for _,label in ipairs(labelsDrawn) do
+        assert(not label.value:find('checks') and not label.value:find('format:'))
+        if label.value:find('Missing maps:') or label.value:find('unavailable mod') then
+            problems=problems+1;assert(label.y>b.previewSize)
+        end
+        if label.x==12 and label.y>b.previewSize then
+            assert(label.y+getTextManager():getFontHeight(label.font)<b.infoPanel.height)
+        end
+        if label.value:find('Survivor:') or label.value:find('Status:') or label.value:find('Characters:') or label.value:find('Difficulty:') then
+            metadata=metadata+1
+            assert(label.y+getTextManager():getFontHeight(label.font)<b.detailsY)
+        end
+    end
+    assert(problems==(hasProblems and 2 or 0))
+    assert(metadata==4)
+end
+-- A full-body preview must leave the outfit label and warnings
+-- inside the pane at Deck resolution and with larger text.
+SaveManagerAppearance=dofile('42/media/lua/client/SaveManager/Appearance.lua')
+b.avatar=child(b.infoPanel,'avatar',200,350)
+child(b.avatar,'avatarPanel');child(b.avatar,'turnLeftButton');child(b.avatar,'turnRightButton')
+b.hasAppearance=true
+save.problem="Missing maps: Example";save.unavailable=2
+for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
+    sw,sh=resolution[1],resolution[2]
+    for _,size in ipairs({16,22}) do
+        fontSize=size
+        b:onResolutionChange();flush(b)
+        contained(b.previewButton,b.infoPanel)
+        contained(b.avatar,b.infoPanel)
+        contained(b.avatar.avatarPanel,b.avatar)
+        contained(b.avatar.turnLeftButton,b.avatar)
+        contained(b.avatar.turnRightButton,b.avatar)
+        assert(b.avatar.y+b.avatar.height+fontSize<b.detailsY)
+        assert(b.detailsY+3*(fontSize+6)<=b.infoPanel.height)
+    end
+end
+print('Save Manager layout, status dot, and text checks passed')

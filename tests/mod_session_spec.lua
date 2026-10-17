@@ -1,0 +1,178 @@
+local realRequire=require
+require=function() end
+ModSelector={Model={}}
+dofile('42/media/lua/client/SaveManager/ModSession.lua')
+require=realRequire
+local function active(values)
+    local o={ids=values or {}}
+    function o:isModActive(id) for _,v in ipairs(self.ids) do if v==id then return true end end return false end
+    function o:getMods() return {size=function() return #self.ids end,get=function(_,i) return self.ids[i+1] end} end
+    function o:copyFrom(other) self.ids={};for _,id in ipairs(other.ids) do self.ids[#self.ids+1]=id end end
+    function o:setModActive(id,enabled)
+        for i=#self.ids,1,-1 do if self.ids[i]==id then table.remove(self.ids,i) end end
+        if enabled then self.ids[#self.ids+1]=id end
+    end
+    function o:checkMissingMaps() end
+    return o
+end
+local current=active({'global'})
+local snapshot=active()
+ActiveMods={getById=function(id) return id=='currentGame' and current or snapshot end}
+local S=SaveManagerModSession
+local session=setmetatable({folder='Sandbox/Test',working=active({'present','missing'}),original=active({'present','missing'}),model={mods={present={name='Present',isAvailable=true,isIncompatible=false}},refreshMods=function() end}}, {__index=S})
+local rows=session:rows('',1)
+assert(#rows==2 and rows[1].id=='missing')
+assert(#session:rows('[',2)==0)
+session:toggle(rows[1])
+assert(not session.working:isModActive('missing'))
+local removedRows=session:rows('missing',1)
+assert(#removedRows==1 and not removedRows[1].active, 'Removed missing IDs must remain visible in the draft')
+local pending=session:rows('',4)
+assert(#pending==1 and pending[1].id=='missing' and pending[1].changed and not pending[1].active)
+local added,removed=session:changes();assert(added==0 and removed==1)
+assert(current:isModActive('global'), 'Draft must not alter global/current mods')
+local calls=0
+manipulateSavefile=function(folder,action)
+    calls=calls+1;assert(folder=='Sandbox/Test' and action=='WriteModsDotTxt')
+    assert(current:isModActive('present') and not current:isModActive('global'))
+end
+assert(session:apply())
+assert(calls==1 and current:isModActive('global') and not current:isModActive('present'))
+manipulateSavefile=function() error('simulated failure') end
+assert(not session:apply())
+assert(current:isModActive('global'), 'Current mods must be restored on failure')
+manipulateSavefile=function() return false end
+local ok,err=session:apply()
+assert(not ok and err:find('could not write'))
+assert(current:isModActive('global'))
+session.working.checkMissingMaps=function() error('map validation failed') end
+ok,err=session:apply()
+assert(not ok and err:find('map validation failed'))
+assert(current:isModActive('global'), 'Preparation errors must not escape or alter current mods')
+session.working.checkMissingMaps=function() end
+local copyFrom=current.copyFrom
+current.copyFrom=function(self,other)
+    copyFrom(self,other)
+    if other==session.working then error('copy failed after mutation') end
+end
+ok,err=session:apply()
+assert(not ok and err:find('copy failed after mutation'))
+assert(current:isModActive('global'), 'Partial copies must also be restored')
+current.copyFrom=copyFrom
+
+-- Removing a missing requirement disables installed dependents as well.
+session.working=active({'missing','dependent'})
+session.model.mods.dependent={name='Dependent',modInfo={id='dependent'},isAvailable=false}
+session.model.requirements={missing={neededFor={dependent=true}}}
+local disabled={}
+session.model.forceActivateMods=function(_,info,enabled)
+    assert(not enabled)
+    disabled[#disabled+1]=info.id
+    session.working:setModActive(info.id,false)
+end
+session:toggle({id='missing'})
+assert(#disabled==1 and disabled[1]=='dependent')
+assert(not session.working:isModActive('dependent') and not session.working:isModActive('missing'))
+
+-- Opening a draft validates the save and never aliases the saved/default set.
+local sets={default=active({'default'}),PZSaveManagerEdit=active(),PZSaveManagerOriginal=active()}
+ActiveMods.getById=function(id) return sets[id] end
+local saved=active({'saved'})
+getSaveInfo=function() return {activeMods=saved} end
+ModSelector.Model.new=function()
+    return {reloadMods=function() end}
+end
+local draft=assert(S.new('Sandbox/Draft',{}))
+draft.working:setModActive('saved',false)
+assert(saved:isModActive('saved') and draft.original:isModActive('saved'))
+getSaveInfo=function() return nil end
+assert(S.new('Sandbox/Empty',{})==nil)
+getSaveInfo=function() error('save disappeared') end
+assert(S.new('Sandbox/Gone',{})==nil)
+getSaveInfo=function() return {activeMods=saved} end
+ModSelector.Model.new=function() return {reloadMods=function() error('mod scan failed') end} end
+local failed,message=S.new('Sandbox/Draft',{})
+assert(failed==nil and message:find('mod scan failed'))
+
+-- Exercise actual editor refresh/toggle handlers and native-style callbacks.
+require=function() end
+ISPanelJoypad={derive=function() return {} end}
+dofile('42/media/lua/client/SaveManager/UI.lua')
+dofile('42/media/lua/client/SaveManager/ModScreen.lua')
+require=realRequire
+local list={items={},selected=1}
+function list:clear() self.items={};self.selected=1 end
+function list:addItem(id,row) self.items[#self.items+1]={text=id,item=row} end
+function list:ensureVisible() end
+local query=''
+local editor=setmetatable({list=list,filter=1,search={getText=function() return query end},filterButton={}}, {__index=SaveManagerModScreen})
+local model={mods={
+    alpha={name='Zulu',isAvailable=true,modInfo={id='alpha'}},
+    beta={name='Alpha',isAvailable=true,modInfo={id='beta'}},
+    gamma={name='Gamma',isAvailable=true,modInfo={id='gamma'}},
+}}
+local editable=setmetatable({working=active({'alpha','beta'}),original=active({'alpha','beta'}),model=model}, {__index=S})
+editor.session=editable
+assert(#editable:rows('',4)==0, 'A fresh draft must have no pending changes')
+model.forceActivateMods=function(_,info,enabled)
+    editable.working:setModActive(info.id,enabled)
+    if info.id=='alpha' then editable.working:setModActive('beta',enabled) end
+    model.mods[info.id].isIncompatible=false
+    editor:updateView()
+end
+editor:refresh();list.selected=2
+assert(#list.items==2 and list.items[1].item.id=='beta' and list.items[2].item.id=='alpha')
+editor:toggle()
+assert(#list.items==2 and list.selected==2 and list.items[2].item.id=='alpha')
+assert(not list.items[1].item.active and not list.items[2].item.active, 'Dependent state must update without dropping or rearranging rows')
+pending=editable:rows('',4)
+assert(#pending==2 and not pending[1].active and not pending[2].active, 'Review must include automatically disabled dependents')
+editor:toggle()
+assert(list.items[1].item.active and list.items[2].item.active, 'Disabled installed mods must be enabled again from the same row')
+assert(#editable:rows('',4)==0, 'Undoing the change must remove it from the pending diff')
+editor.filter=2;editor:refresh();list.selected=3
+assert(list.items[3].item.id=='gamma')
+editor:toggle();editor:toggle()
+assert(list.selected==3 and list.items[3].item.id=='gamma' and not list.items[3].item.active)
+editor.filter=1;query='gamma';editor:refresh()
+assert(#list.items==1 and list.items[1].item.id=='gamma' and not list.items[1].item.active, 'Draft additions must remain visible after disabling and searching')
+query='';editor.filter=3;model.mods.alpha.isIncompatible=true;editor:refresh()
+assert(#list.items==1 and list.items[1].item.id=='alpha')
+editor:toggle()
+assert(#list.items==1 and list.items[1].item.id=='alpha' and not list.items[1].item.active, 'Even Problems rows must remain in place while toggling')
+editor:toggle()
+assert(list.items[1].item.active)
+
+-- Review ignores an old search, shows the full net diff, and does not write.
+editor.search.unfocus=function() end
+editor.search.setText=function(_,value) query=value end
+model.mods.delta={name='Dependency',isAvailable=true,modInfo={id='delta'}}
+model.forceActivateMods=function(_,info,enabled)
+    editable.working:setModActive(info.id,enabled)
+    if info.id=='gamma' then editable.working:setModActive('delta',enabled) end
+    editor:updateView()
+end
+editable.working:setModActive('alpha',false)
+editable.working:setModActive('gamma',true)
+query='does not match anything'
+editor:review()
+assert(query=='' and editor.filter==4 and editor.filterButton.selected==4 and list.showChanges)
+assert(#list.items==2 and list.items[1].item.id=='gamma' and list.items[1].item.active)
+assert(list.items[2].item.id=='alpha' and not list.items[2].item.active)
+list.selected=1
+editor:toggle()
+assert(list.items[1].item.id=='gamma' and not list.items[1].item.changed, 'Reverting a review row must retain its position')
+editor:toggle()
+assert(list.items[1].item.id=='gamma' and list.selected==1)
+assert(#list.items==3 and list.items[3].item.id=='delta' and list.items[3].item.changed, 'New dependency changes must appear in review without moving existing rows')
+added,removed=editable:changes();assert(added==2 and removed==1)
+assert(#editable:rows('gAmMa',4)==1)
+editor:review()
+assert(#list.items==3 and list.items[1].item.id=='delta' and list.items[3].item.id=='alpha')
+list.selected=2;editor:toggle()
+editable.working:setModActive('alpha',true);editor:updateView()
+assert(#editable:rows('',4)==0)
+for _,item in ipairs(list.items) do assert(not item.item.changed) end
+editor:review();assert(#list.items==0)
+assert(calls==1, 'Reviewing and toggling must not write to disk')
+print('Save-specific mod draft/apply checks passed')

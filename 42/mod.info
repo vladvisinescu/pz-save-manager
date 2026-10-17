@@ -1,0 +1,5 @@
+name=Save Manager
+id=PZSaveManager
+modversion=0.1.0
+versionMin=42.0
+description=A searchable single-player save browser with previews and mod availability details. Open Load from the main menu to use Save Manager.

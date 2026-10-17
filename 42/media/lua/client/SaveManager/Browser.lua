@@ -1,0 +1,569 @@
+require "OptionScreens/LoadGameScreen"
+require "ISUI/ISComboBox"
+require "ISUI/ISTextEntryBox"
+require "ISUI/ISModalDialog"
+require "SaveManager/Model"
+require "SaveManager/ModScreen"
+require "SaveManager/UI"
+require "SaveManager/AppearanceStore"
+if isDemo() then return end
+
+SaveManagerBrowser = LoadGameScreen:derive("SaveManagerBrowser")
+local B, M = SaveManagerBrowser, SaveManagerModel
+local clipped, bounds = SaveManagerUI.clipped, SaveManagerUI.bounds
+local function detailRows(browser,save)
+    local rows=M.detailRows(save)
+    if browser.hasAppearance and rows[1] and rows[1]:sub(1,10)=="Survivor: " then table.remove(rows,1) end
+    return rows
+end
+local function showRoster(browser,save)
+    return save and #(save.players or {})>(browser.hasAppearance and 1 or 0)
+end
+local function warnings(browser, save)
+    local result = {}
+    if browser.appearanceReason then result[#result+1]=browser.appearanceReason end
+    if browser.error then result[#result + 1] = browser.error end
+    if save and save.problem then result[#result + 1] = save.problem end
+    if save and save.unavailable and save.unavailable > 0 then
+        result[#result + 1] = save.unavailable .. (save.unavailable == 1 and " unavailable mod" or " unavailable mods")
+    end
+    return result
+end
+
+function B:create()
+    self.searchLabel = ISLabel:new(16, 56, 28, "Search saves", 1, 1, 1, 1, UIFont.Medium, true)
+    self.searchLabel:initialise(); self:addChild(self.searchLabel)
+    self.searchEntry = ISTextEntryBox:new("", 16, 54, 200, 30)
+    self.searchEntry.font = UIFont.Medium
+    self.searchEntry:initialise(); self.searchEntry:instantiate()
+    self.searchEntry:setClearButton(true)
+    self.searchEntry.onTextChange = function() self:rebuild() end
+    self:addChild(self.searchEntry)
+    self.listbox = ISScrollingListBox:new(16, 100, 400, 400)
+    self.listbox:initialise(); self.listbox:instantiate()
+    self.listbox.drawBorder = true
+    self.listbox.itemheight = math.max(72, getTextManager():getFontHeight(UIFont.Medium) + getTextManager():getFontHeight(UIFont.Small) + 28)
+    self.listbox.doDrawItem = B.drawSave
+    self.listbox:setOnMouseDoubleClick(self, LoadGameScreen.onDblClickWorld)
+    self.listbox.browser=self
+    self.listbox.onJoypadDown=B.onDetailJoypadDown
+    self:addChild(self.listbox)
+    self.infoPanel = ISPanelJoypad:new(0, 0, 100, 100)
+    self.infoPanel:initialise()
+    self.infoPanel.browser = self
+    self.infoPanel.prerender = function(panel) panel.browser:drawDetails(panel) end
+    self.infoPanel.onGainJoypadFocus = self.onGainJoypadFocus_child
+    self.infoPanel.onJoypadDown = B.onDetailJoypadDown
+    self:addChild(self.infoPanel)
+    self.sortBox = ISComboBox:new(0, 0, 180, 28, self, B.rebuild)
+    self.sortBox:initialise()
+    self.sortBox:addOption("Recent")
+    self.sortBox:addOption("Character A-Z")
+    self.sortBox:addOption("Mode")
+    self:addChild(self.sortBox)
+    local function button(title, internal, callback)
+        local control = ISButton:new(0, 0, 150, 48, title, self, callback or B.onOptionMouseDown)
+        control.internal = internal
+        control:initialise(); control:instantiate(); self:addChild(control)
+        return control
+    end
+    self.backButton = button(getText("UI_btn_back"), "BACK")
+    self.playButton = button(getText("UI_btn_play"), "PLAY")
+    self.playButton:setSound("activate", nil)
+    self.deleteButton = button("Delete save", "DELETE")
+    self.modsButton = button("Manage Mods", nil, B.manageMods)
+    SaveManagerUI.setActionIcon(self.backButton, "media/ui/ArrowLeft.png", self)
+    SaveManagerUI.setActionIcon(self.playButton, "media/ui/speedControls/Play_Off.png", self)
+    SaveManagerUI.setActionIcon(self.deleteButton, "media/ui/trashIcon.png", self)
+    SaveManagerUI.setActionIcon(self.modsButton, "media/ui/inventoryPanes/Button_Gear.png", self)
+    self.previewButton = button("Use thumbnail", nil, B.togglePreview)
+    self:removeChild(self.previewButton)
+    self.infoPanel:addChild(self.previewButton)
+    self.previewButton:setTooltip("Switch between a best-effort captured outfit and the save thumbnail (P / X). Unknown clothing and held/attached props may be omitted. Choice is remembered for this save on this device.")
+    self.closeButton = button("X", nil, B.close)
+    SaveManagerUI.setCloseIcon(self.closeButton)
+    self.closeButton:setTooltip("Close")
+    self.deleteButton:setTooltip("Delete this entire world and all its characters. Confirmation required (Delete).")
+    for _, button in ipairs({self.backButton, self.playButton, self.deleteButton, self.modsButton, self.closeButton, self.previewButton}) do
+        SaveManagerUI.styleButton(button, button == self.playButton)
+        button.onGainJoypadFocus = B.onGainJoypadFocus_button
+    end
+    -- A secondary text control; native hover/focus still makes it discoverable.
+    self.previewButton.textColor={r=0.63,g=0.70,b=0.64,a=1}
+    self.previewButton.shouldDrawBackground=function(control) return control.mouseOver or control.joypadFocused end
+    self.previewButton.shouldDrawBorder=self.previewButton.shouldDrawBackground
+    for _, control in ipairs({self.listbox, self.searchEntry}) do
+        control.onGainJoypadFocus = B.onGainJoypadFocus_child
+        control.onLoseJoypadFocus = LoadGameScreen.onLoseJoypadFocus_child
+        control.onJoypadBeforeDeactivate = function() self:onJoypadBeforeDeactivate() end
+    end
+    self:layout()
+    self:setVisible(false)
+end
+
+function B:layout()
+    local p, top, bottom = 16, 100, self.height - 84
+    local left = math.floor((self.width - p * 3) * 0.43)
+    local labelWidth = getTextManager():MeasureStringX(UIFont.Medium, self.searchLabel.name)
+    local sortWidth = math.min(185, math.floor(left * 0.38))
+    bounds(self.searchLabel, p, 56, labelWidth, 28)
+    bounds(self.searchEntry, p + labelWidth + 12, 54, left - labelWidth - sortWidth - 24, 30)
+    bounds(self.sortBox, p + left - sortWidth, 54, sortWidth, 30)
+    bounds(self.closeButton, self.width - p - 40, 10, 40, 40)
+    bounds(self.listbox, p, top, left, bottom - top)
+    bounds(self.infoPanel, p * 2 + left, top, self.width - left - p * 3, bottom - top)
+    self:layoutDetails()
+    local gap = 12
+    local buttons = {
+        {self.playButton,130,self.playButton.title or "Play"},
+        {self.modsButton,150,"Manage Mods"},
+        {self.deleteButton,110,self.deleteButton.title or "Delete"},
+        {self.backButton,110,self.backButton.title or "Back"},
+    }
+    local total = 0
+    for _, item in ipairs(buttons) do
+        item[2] = math.max(item[2], getTextManager():MeasureStringX(UIFont.Small, item[3]) + 52)
+        total = total + item[2]
+    end
+    local scale = math.min(1, (self.width - p * 2 - gap * 3) / total)
+    local y = self.height - 66
+    bounds(self.backButton, p, y, math.floor(buttons[4][2] * scale), 48)
+    local right = self.width - p
+    for index = 1, 3 do
+        local item = buttons[index]
+        local width = math.floor(item[2] * scale)
+        bounds(item[1], right - width, y, width, 48)
+        right = right - width - gap
+    end
+end
+
+function B:layoutDetails()
+    local w, h = self.infoPanel.width, self.infoPanel.height
+    local save = self:selectedSave()
+    local survivorLine = showRoster(self,save) and 1 or 0
+    local small = getTextManager():getFontHeight(UIFont.Small)
+    self.previewSize = math.min(256, math.floor(h * 0.43), math.floor(w * 0.43))
+    if self.hasAppearance then
+        local height=math.max(180,h-92-small-(survivorLine+#warnings(self,save))*(small+6))
+        self.previewSize=math.min(math.floor(w*0.46),math.floor(height/2)+20)
+        SaveManagerAppearance.resize(self.avatar,12,12,self.previewSize,height)
+        self.detailsY=math.max(height+small+76,94+#detailRows(self,save)*(small+6)+12)
+    else
+        self.detailsY = math.max(self.previewSize + 68, 94 + #detailRows(self,save) * (small + 6) + 12)
+    end
+    local previewBottom=self.hasAppearance and (self.avatar.height+small+30) or (self.previewSize+24)
+    local switchWidth=getTextManager():MeasureStringX(UIFont.Small,self.previewButton.title or "Use thumbnail")+48
+    bounds(self.previewButton,12,previewBottom,math.min(self.previewSize,switchWidth),math.max(32,small+8))
+    self.previewButton:setVisible(save~=nil)
+    if not self.hasAppearance and self.avatar and self.joyfocus and
+        (self.joyfocus.focus==self.avatar or self.avatar:isDescendant(self.joyfocus.focus)) then
+        self.joyfocus.focus=self.listbox;updateJoypadFocus(self.joyfocus)
+    end
+    self:onJoypadNavigateStart_Descendant()
+end
+
+function B:updateAppearance(save)
+    self.hasAppearance=false
+    self.appearanceReason=nil
+    if self.avatar then self.avatar:setVisible(false) end
+    self.previewPreferences=self.previewPreferences or {}
+    local view=self.previewPreferences[save.folder] or SaveManagerAppearanceStore.readView(save.folder)
+    self.previewPreferences[save.folder]=view
+    self.previewMode=view
+    local snapshot=SaveManagerAppearanceStore.read(save)
+    self.previewButton:setTitle(view=="thumbnail" and "Use character" or "Use thumbnail")
+    self.previewButton:setEnable(true)
+    if save.problem then return end
+    if not snapshot then
+        local enabled=save.activeMods==nil
+        pcall(function() enabled=save.activeMods:getMods():contains("PZSaveManager") end)
+        self.appearanceReason=enabled and "Character preview available after playing and saving" or
+            "Enable Save Manager in this save's mods to capture an outfit"
+        return
+    end
+    if view=="thumbnail" then return end
+    local avatar=SaveManagerAppearance.widget(save,snapshot,SaveManagerAppearanceStore.loadedIDs(),
+        12,12,200,350,self.avatar)
+    if not avatar then self.appearanceReason="Character preview unavailable; showing thumbnail";return end
+    if not self.avatar then
+        self.avatar=avatar
+        self.infoPanel:addChild(avatar)
+        avatar.browser=self
+        avatar.onGainJoypadFocus=function(panel,data)
+            ISPanelJoypad.onGainJoypadFocus(panel,data)
+            panel.joypadFocused=true
+        end
+        avatar.onLoseJoypadFocus=function(panel,data)
+            ISPanelJoypad.onLoseJoypadFocus(panel,data)
+            panel.joypadFocused=false
+        end
+        avatar.onJoypadDown=function(panel,button,data)
+            local browser=panel.browser
+            if button==Joypad.AButton then browser.playButton:forceClick()
+            elseif button==Joypad.BButton then
+                data.focus=browser.listbox;updateJoypadFocus(data)
+            elseif button==Joypad.XButton then browser:togglePreview()
+            elseif button==Joypad.YButton then browser:manageMods() end
+        end
+        avatar.onJoypadDirUp=function(panel,data)
+            data.focus=panel.browser.listbox;updateJoypadFocus(data)
+        end
+        avatar.onJoypadDirDown=function(panel,data)
+            data.focus=panel.browser.previewButton;updateJoypadFocus(data)
+        end
+    end
+    self.hasAppearance=true
+    avatar:setVisible(true)
+end
+
+function B:togglePreview()
+    if self.modal and self.modal:isVisible() then return end
+    local save=self:selectedSave()
+    if not save then return end
+    local view=self.previewMode=="thumbnail" and "character" or "thumbnail"
+    self.previewPreferences=self.previewPreferences or {}
+    self.previewPreferences[save.folder]=view
+    if not SaveManagerAppearanceStore.writeView(save.folder,view) then
+        self.error="Could not remember the preview choice"
+    elseif self.error=="Could not remember the preview choice" then
+        self.error=nil
+    end
+    self:updateAppearance(save)
+    self:layoutDetails()
+end
+
+function B:close()
+    self.searchEntry:unfocus()
+    self.backButton:forceClick()
+end
+
+function B:setSaveGamesList()
+    local selected = self:selectedSave()
+    self.keepFolder = selected and selected.folder
+    self.saves = M.discover()
+    self:rebuild()
+end
+function B:selectedSave()
+    local row = self.listbox and self.listbox.items[self.listbox.selected]
+    return row and row.item
+end
+function B:rebuild()
+    if not self.saves then return end
+    local old = self:selectedSave()
+    local folder = self.keepFolder or (old and old.folder)
+    self.keepFolder = nil
+    self.listbox:clear()
+    for _, save in ipairs(M.filter(self.saves, self.searchEntry:getText(), self.sortBox.selected)) do
+        self.listbox:addItem(save.folder, save)
+        if save.folder == folder then self.listbox.selected = #self.listbox.items end
+    end
+    if #self.listbox.items > 0 then
+        self.listbox.selected = math.max(1, math.min(self.listbox.selected, #self.listbox.items))
+        self.listbox:ensureVisible(self.listbox.selected)
+    end
+    self.detailSave = nil
+end
+function B.drawSave(list, y, row)
+    local save = row.item
+    if list.selected == row.index then list:drawRect(0, y, list.width, list.itemheight - 1, 0.9, 0.14, 0.20, 0.16) end
+    if list.joypadFocused and list.selected == row.index then
+        list:drawRectBorder(2, y + 2, list.width - 4, list.itemheight - 5, 1, 0.46, 0.56, 0.48)
+        list:drawRectBorder(3, y + 3, list.width - 6, list.itemheight - 7, 1, 0.46, 0.56, 0.48)
+    end
+    local w = list.width - 36
+    local modeWidth = math.min(getTextManager():MeasureStringX(UIFont.Medium, save.gameMode), math.floor(w * 0.45))
+    local name = clipped(list, M.characterName(save), 12, y + 12, w - modeWidth - 14, UIFont.Medium)
+    local modeX = 12 + getTextManager():MeasureStringX(UIFont.Medium, name) + 14
+    clipped(list, save.gameMode, modeX, y + 12, modeWidth, UIFont.Medium, 0.63, 0.68, 0.64)
+    local dateY = y + 18 + getTextManager():getFontHeight(UIFont.Medium)
+    clipped(list, string.upper(save.lastPlayed), 12, dateY, w, UIFont.Small, 0.49, 0.55, 0.51)
+    list:drawRectBorder(0, y, list.width, list.itemheight, 0.25, 0.6, 0.6, 0.6)
+    return y + list.itemheight
+end
+function B:drawDetails(panel)
+    ISPanelJoypad.prerender(panel)
+    local save = self:selectedSave()
+    if not save then
+        self.hasAppearance=false
+        if self.avatar then self.avatar:setVisible(false) end
+        self.previewButton:setVisible(false)
+        panel:drawTextCentre("No saves match your search", panel.width / 2, 40, 1, 1, 1, 1, UIFont.Medium)
+        if self.error then clipped(panel, self.error, 12, 80, panel.width - 24, UIFont.Small, 0.78, 0.67, 0.54) end
+        return
+    end
+    if self.detailSave ~= save then
+        self.detailSave = save
+        if save.mapName then self:checkMapsAvailable(save) end
+        local _, unavailable = M.mods(save)
+        save.unavailable = unavailable
+        save.problem = M.problem(save, IsoWorld.getWorldVersion())
+        save.checked = true
+        -- Keep only the selected preview referenced by this screen.
+        self.preview = getTextureFromSaveDir("thumb.png", save.folder)
+        self:updateAppearance(save)
+        self:layoutDetails()
+    end
+    local size = self.previewSize
+    panel:drawRect(12, 12, size, size, 1, 0.035, 0.045, 0.05)
+    if self.hasAppearance then
+        clipped(panel,"Best-effort outfit",12,self.avatar.height+16,size,UIFont.Small,0.63,0.70,0.64)
+    elseif self.preview then
+        local scale = math.min(size / self.preview:getWidth(), size / self.preview:getHeight())
+        local w, h = self.preview:getWidth() * scale, self.preview:getHeight() * scale
+        panel:drawTextureScaled(self.preview, 12 + (size - w) / 2, 12 + (size - h) / 2, w, h, 1, 1, 1, 1)
+    else clipped(panel, "No preview", 24, size / 2, size - 24, UIFont.Small) end
+    local x, width = size + 28, panel.width - size - 40
+    clipped(panel, self.hasAppearance and M.characterName(save) or save.saveName, x, 14, width, UIFont.Medium)
+    clipped(panel, save.gameMode, x, 46, width, UIFont.Small)
+    clipped(panel, save.lastPlayed, x, 70, width, UIFont.Small)
+    local line = getTextManager():getFontHeight(UIFont.Small) + 6
+    for index, detail in ipairs(detailRows(self,save)) do
+        clipped(panel, detail, x, 94 + (index - 1) * line, width, UIFont.Small, 0.73, 0.78, 0.74)
+    end
+    local detailY = self.detailsY
+    if showRoster(self,save) then
+        clipped(panel, M.survivors(save), 12, detailY, panel.width - 24, UIFont.Small)
+        detailY = detailY + line
+    end
+    for _, warning in ipairs(warnings(self, save)) do
+        clipped(panel, warning, 12, detailY, panel.width - 24, UIFont.Small, 0.72, 0.70, 0.59)
+        detailY = detailY + line
+    end
+end
+
+function B:prerender()
+    LoadGameScreen.instance = self
+    self.backgroundColor = {r=0.045, g=0.055, b=0.048, a=0.87}
+    ISPanel.prerender(self)
+    self:drawTextCentre("SAVE MANAGER", self.width / 2, 12, 0.9, 0.95, 0.95, 1, UIFont.Large)
+    self:disableBtn()
+    self.modsButton:setEnable(self:selectedSave() ~= nil)
+
+end
+function B:disableBtn()
+    local save = self:selectedSave()
+    local version = save and tonumber(save.worldVersion)
+    local playable = version and save.mapName and version > 200 and version <= IsoWorld.getWorldVersion()
+    if playable then playable = self:checkMapsAvailable(save) end
+    if save and not save.playerAlive and save.gameMode == "A Really CD DA" then playable = false end
+    self.playButton:setEnable(playable and true or false)
+    self.deleteButton:setEnable(save ~= nil)
+end
+function B:render()
+    local hasSave = self:selectedSave() ~= nil
+    self.playButton:setVisible(hasSave)
+    self.modsButton:setVisible(hasSave)
+    self.deleteButton:setVisible(hasSave)
+    if self.keyboardTarget and self.keyboardTarget >= 2 then
+        local list = self.listbox
+        local x, y = list.x, list.y
+        self:drawRectBorder(x, y, list.width, list.height, 0.9, 0.46, 0.56, 0.48)
+    end
+    self:renderJoypadNavigateOverlay(0)
+end
+function B:manageMods()
+    if not self:selectedSave() or (self.modal and self.modal:isVisible()) then return end
+    self.searchEntry:unfocus()
+    if not self.modScreen then
+        self.modBackdrop = ISPanel:new(0, 0, self.width, self.height)
+        self.modBackdrop:initialise()
+        self.modBackdrop.backgroundColor = {r=0, g=0, b=0, a=0.6}
+        self.modBackdrop.borderColor = {r=0, g=0, b=0, a=0}
+        self.modBackdrop.onMouseDown = function() return true end
+        self.modBackdrop.onMouseUp = function() return true end
+        self.modBackdrop.onMouseWheel = function() return true end
+        self:addChild(self.modBackdrop)
+        self.modBackdrop:setVisible(false)
+        self.modScreen = SaveManagerModScreen:new(self)
+        self.modScreen:initialise()
+        self.modScreen:instantiate()
+        self.modScreen:setAnchorRight(false)
+        self.modScreen:setAnchorBottom(false)
+        MainScreen.instance:addChild(self.modScreen)
+    end
+    self.modBackdrop:setWidth(self.width); self.modBackdrop:setHeight(self.height)
+    self.modBackdrop:setVisible(true)
+    self.modScreen:open(self:selectedSave(), self.joyfocus)
+end
+function B:onSavefileModsChanged(folder)
+    self:setSaveGamesList()
+end
+function B:onResolutionChange()
+    local sw,sh=getCore():getScreenWidth(),getCore():getScreenHeight()
+    self:setWidth(math.min(1440,math.floor(sw*0.94)))
+    self:setHeight(math.min(900,math.floor(sh*0.92)))
+    self:setX(math.floor((sw-self.width)/2));self:setY(math.floor((sh-self.height)/2))
+    self:layout()
+    if self.modBackdrop then self.modBackdrop:setWidth(self.width);self.modBackdrop:setHeight(self.height) end
+    if self.modScreen then
+        self.modScreen:setWidth(self.width); self.modScreen:setHeight(self.height)
+        self.modScreen:onResolutionChange()
+    end
+end
+function B:onOptionMouseDown(button, x, y)
+    if self.modal and self.modal:isVisible() then return end
+    local save = self:selectedSave()
+    if button.internal ~= "BACK" and not save then return end
+    if button.internal == "BACK" then
+        self.searchEntry:unfocus()
+        self:setVisible(false)
+        MainScreen.instance.bottomPanel:setVisible(true)
+        MainScreen.instance.loadScreen = self.nativeScreen
+        LoadGameScreen.instance = self.nativeScreen
+        self.preview = nil
+        if self.joyfocus then
+            self.joyfocus.focus = MainScreen.instance
+            updateJoypadFocus(self.joyfocus)
+        end
+    elseif button.internal == "PLAY" then
+        self:clickPlay()
+    elseif button.internal == "DELETE" then
+        -- Bind confirmation to this folder even if the selection later changes.
+        self.modal = ISModalDialog:new(0, 0, 300, 140, getText("UI_worldscreen_deletesave"), true,
+            self, B.onDeleteModalClick, nil, save.folder)
+        self.modal:initialise()
+        self.modal:setX(math.floor((getCore():getScreenWidth() - self.modal.width) / 2))
+        self.modal:setY(math.floor((getCore():getScreenHeight() - self.modal.height) / 2))
+        self.modal:addToUIManager()
+        self.modal:setCapture(true)
+        if self.joyfocus then
+            self.joyfocus.focus = self.modal
+            updateJoypadFocus(self.joyfocus)
+        end
+    end
+end
+function B:onDeleteModalClick(button, folder)
+    self.modal = nil
+    self.error = nil
+    if button.internal == "YES" then
+        local ok, result = pcall(deleteSave, folder)
+        if not ok or result == false then
+            self.error = "Could not delete save: " .. tostring(result)
+        else
+            SaveManagerAppearanceStore.write(folder,nil)
+        end
+        self:setSaveGamesList()
+        if #self.saves == 0 then
+            MainScreen.instance.latestSaveOption:setVisible(false)
+        end
+    end
+    if self.joyfocus then
+        self.joyfocus.focus = self.listbox
+        updateJoypadFocus(self.joyfocus)
+    end
+end
+function B:onKeyRelease(key)
+    -- Keyboard actions are handled once, on key press, in Integration.lua.
+end
+function B:keyboard(key)
+    if self.modal and self.modal:isVisible() then return end
+    local typing = self.searchEntry:isFocused()
+    if key == Keyboard.KEY_TAB then
+        self.searchEntry:unfocus()
+        self.keyboardTarget = ((self.keyboardTarget or 0) % 2) + 1
+        if self.keyboardTarget == 1 then self.searchEntry:focus() end
+        return
+    end
+    if typing then
+        if key == Keyboard.KEY_ESCAPE or key == Keyboard.KEY_RETURN then
+            self.searchEntry:unfocus()
+            self.keyboardTarget = 2
+        end
+        return
+    end
+    if key == Keyboard.KEY_ESCAPE then self.backButton:forceClick()
+    elseif key == Keyboard.KEY_RETURN then
+        self.playButton:forceClick()
+    elseif key == Keyboard.KEY_P then self:togglePreview()
+    elseif key == Keyboard.KEY_M then self:manageMods()
+    elseif key == Keyboard.KEY_DELETE then self.deleteButton:forceClick()
+    elseif key == Keyboard.KEY_S then
+        self.sortBox.selected = self.sortBox.selected % 3 + 1; self:rebuild()
+    elseif key == Keyboard.KEY_F then self.keyboardTarget = 1; self.searchEntry:focus()
+    elseif self.hasAppearance and key == Keyboard.KEY_Q then self.avatar.turnLeftButton:forceClick()
+    elseif self.hasAppearance and key == Keyboard.KEY_E then self.avatar.turnRightButton:forceClick()
+    elseif key == Keyboard.KEY_UP or key == Keyboard.KEY_DOWN then
+        local list = self.listbox
+        if list:size() > 0 then
+            list.selected = math.max(1, math.min(list:size(), list.selected + (key == Keyboard.KEY_UP and -1 or 1)))
+            list:ensureVisible(list.selected)
+        end
+    end
+end
+function B:onJoypadNavigateStart_Descendant()
+    local leftPane = self.listbox
+    leftPane.joypadNavigate = {right = self.hasAppearance and self.avatar or self.previewButton, up = self.searchEntry, down = self.deleteButton}
+    if self.hasAppearance then
+        self.avatar.joypadNavigate={left=leftPane,up=self.sortBox,down=self.previewButton}
+    end
+    self.searchEntry.joypadNavigate = {down = leftPane, right = self.sortBox}
+    self.sortBox.joypadNavigate = {left = self.searchEntry, down = leftPane}
+    self.backButton.joypadNavigate = {up = leftPane, right = self.deleteButton}
+    self.deleteButton.joypadNavigate = {up = leftPane, left = self.backButton, right = self.modsButton}
+    self.previewButton.joypadNavigate={left=leftPane,up=self.hasAppearance and self.avatar or leftPane,down=self.modsButton}
+    local detailTarget = self:selectedSave() and self.previewButton or leftPane
+    self.modsButton.joypadNavigate = {up = detailTarget, left = self.deleteButton, right = self.playButton}
+    self.playButton.joypadNavigate = {up = detailTarget, left = self.modsButton}
+end
+
+function B:onGainJoypadFocus_button(data)
+    ISUIElement.onGainJoypadFocus(self, data)
+    self:setJoypadFocused(true, data)
+end
+
+function B:onJoypadDown_Descendant(child, button, data)
+    if self.modal and self.modal:isVisible() then return end
+    if button==Joypad.XButton and child~=self.searchEntry then self:togglePreview();return end
+    if child == self.backButton or child == self.deleteButton or
+        child == self.modsButton or child == self.playButton or child == self.closeButton or child == self.previewButton then
+        if button == Joypad.AButton then child:forceClick()
+        elseif button == Joypad.BButton then self.backButton:forceClick() end
+        return
+    end
+    if child == self.sortBox and button == Joypad.BButton and not child.expanded then
+        self.backButton:forceClick()
+        return
+    end
+    LoadGameScreen.onJoypadDown_Descendant(self, child, button, data)
+end
+
+-- Use the game's hint textures and action routing on both browser panes.
+function B:onGainJoypadFocus_child(data)
+    ISPanelJoypad.onGainJoypadFocus(self, data)
+    local browser = self.browser or self.parent
+    if self == browser.searchEntry then
+        for _, control in ipairs({browser.playButton, browser.backButton, browser.deleteButton, browser.modsButton, browser.previewButton}) do
+            control:clearJoypadButton()
+        end
+        return
+    end
+    self:setISButtonForA(browser.playButton)
+    self:setISButtonForB(browser.backButton)
+    self:setISButtonForX(browser.previewButton)
+    self:setISButtonForY(browser.modsButton)
+    browser.deleteButton:clearJoypadButton()
+    self.joypadFocused = true
+end
+
+function B:onGainJoypadFocus(data)
+    ISPanelJoypad.onGainJoypadFocus(self, data)
+    self.searchEntry:unfocus()
+    data.focus = self.listbox
+    updateJoypadFocus(data)
+end
+
+function B:onJoypadBeforeDeactivate(data)
+    for _, control in ipairs({self.playButton, self.backButton, self.deleteButton, self.modsButton, self.previewButton}) do
+        control:clearJoypadButton()
+    end
+    self.listbox.joypadFocused = false
+    self.joyfocus = nil
+end
+
+function B.onDetailJoypadDown(panel, button, joypadData)
+    local browser = panel.browser
+    if button == Joypad.BButton then browser.backButton:forceClick()
+    elseif button == Joypad.AButton then browser.playButton:forceClick()
+    elseif button == Joypad.XButton then browser:togglePreview()
+    elseif button == Joypad.YButton then browser:manageMods() end
+end

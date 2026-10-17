@@ -1,0 +1,218 @@
+local realRequire = require
+require = function() end
+isDemo = function() return false end
+LoadGameScreen = {derive=function() return {} end}
+dofile('42/media/lua/client/SaveManager/Model.lua')
+dofile('42/media/lua/client/SaveManager/UI.lua')
+dofile('42/media/lua/client/SaveManager/Browser.lua')
+require = realRequire
+local B = SaveManagerBrowser
+local invalidated={}
+SaveManagerAppearanceStore={write=function(folder,snapshot)
+    assert(snapshot==nil);invalidated[#invalidated+1]=folder
+end}
+local function visible(value)
+    return {visible=value, isVisible=function(self) return self.visible end,
+        setVisible=function(self,v) self.visible=v end}
+end
+local function list()
+    local o={items={},selected=1}
+    function o:clear() self.items={}; self.selected=1 end
+    function o:addItem(text,item) self.items[#self.items+1]={text=text,item=item} end
+    function o:ensureVisible() end
+    function o:size() return #self.items end
+    return o
+end
+local b=setmetatable({listbox=list()}, {__index=B})
+b.sortBox={selected=1}
+local query=''
+b.searchEntry={getText=function() return query end,isFocused=function() return false end}
+b.searchEntry.unfocus=function() end
+b.setVisible=function(self,value) self.visible=value end
+local disk={
+    {folder='Sandbox/A',saveName='A',gameMode='Survival',rank=1},
+    {folder='Sandbox/B',saveName='B',gameMode='Survival',rank=2},
+}
+SaveManagerModel.discover=function()
+    local result={}
+    for _,save in ipairs(disk) do result[#result+1]=save end
+    return result
+end
+b:setSaveGamesList()
+assert(b:selectedSave().folder=='Sandbox/A')
+query='B';b:rebuild()
+assert(b:selectedSave().folder=='Sandbox/B')
+query='';b:rebuild()
+
+-- Back exits directly; the browser has no configuration panel.
+MainScreen={instance={bottomPanel=visible(false)}}
+b.nativeScreen={}
+b:onOptionMouseDown({internal='BACK'})
+assert(b.visible==false and MainScreen.instance.bottomPanel:isVisible())
+assert(MainScreen.instance.loadScreen==b.nativeScreen and LoadGameScreen.instance==b.nativeScreen)
+assert(b.configPanel==nil and b.configButton==nil and b.modSearch==nil)
+
+-- Delete is available directly from the save list.
+for _,key in ipairs({'playButton','modsButton','deleteButton'}) do b[key]=visible(false) end
+b.renderJoypadNavigateOverlay=function() end
+b:render()
+assert(b.deleteButton:isVisible(), 'Delete must be visible without More')
+query='no matching save';b:rebuild();b:render()
+assert(not b.deleteButton:isVisible(), 'Empty selections must not offer Delete')
+query='';b:rebuild()
+
+-- Delete callbacks use the original folder even if selection changes later.
+b.listbox.selected=2
+getText=function(key) return key end
+getCore=function() return {getScreenWidth=function() return 1280 end,getScreenHeight=function() return 800 end} end
+ISModalDialog={new=function(_,x,y,w,h,text,yesno,target,callback,player,folder)
+    local modal=visible(true)
+    modal.width=w;modal.height=h;modal.onclick=callback;modal.param1=folder
+    modal.initialise=function() end;modal.addToUIManager=function() end
+    modal.setCapture=function() end;modal.setX=function() end;modal.setY=function() end
+    return modal
+end}
+b:onOptionMouseDown({internal='DELETE'})
+local modal=b.modal
+assert(modal.param1=='Sandbox/B')
+b.listbox.selected=1
+MainScreen={instance={loadOption=visible(true),latestSaveOption=visible(true)}}
+local deleted
+deleteSave=function(folder)
+    deleted=folder
+    for i=#disk,1,-1 do if disk[i].folder==folder then table.remove(disk,i) end end
+end
+modal.onclick(b,{internal='YES'},modal.param1)
+assert(deleted=='Sandbox/B')
+assert(#invalidated==1 and invalidated[1]=='Sandbox/B')
+query='B';b:rebuild()
+assert(#b.listbox.items==0, 'A deleted save must not reappear after filtering')
+query='';b:rebuild()
+assert(#b.listbox.items==1)
+
+-- Keyboard shortcuts cannot navigate behind confirmation or fire while typing.
+Keyboard={KEY_DOWN=1,KEY_UP=2,KEY_S=3,KEY_DELETE=4,KEY_ESCAPE=5}
+local deleteClicks=0
+b.deleteButton.forceClick=function() deleteClicks=deleteClicks+1 end
+b:keyboard(Keyboard.KEY_DELETE)
+assert(deleteClicks==1, 'Delete shortcut must reach the confirmation action')
+b.modal=visible(true)
+b:keyboard(Keyboard.KEY_S)
+b:keyboard(Keyboard.KEY_DELETE)
+assert(b.sortBox.selected==1)
+assert(deleteClicks==1, 'An open confirmation must block further deletion actions')
+b.modal=nil
+b.searchEntry.isFocused=function() return true end
+b:keyboard(Keyboard.KEY_DELETE)
+assert(deleteClicks==1, 'Typing must not trigger Delete')
+b.searchEntry.isFocused=function() return false end
+b.modal=nil
+
+-- Failed and cancelled deletions keep saves; deleting the last save stays usable.
+deleteSave=function() error('permission denied') end
+b:onDeleteModalClick({internal='YES'},'Sandbox/A')
+assert(b.error:find('permission denied') and #b.saves==1)
+deleteSave=function() error('Cancel must not delete') end
+b:onDeleteModalClick({internal='NO'},'Sandbox/A')
+assert(#b.saves==1)
+assert(#invalidated==1,'Failed or cancelled deletion must not invalidate an appearance')
+deleteSave=function() disk={} end
+b:onDeleteModalClick({internal='YES'},'Sandbox/A')
+assert(#b.saves==0 and #b.listbox.items==0)
+assert(MainScreen.instance.loadOption:isVisible(), 'Load must still open the empty browser')
+assert(not MainScreen.instance.latestSaveOption:isVisible())
+
+-- Build the browser with no inherited configuration controls at all. The
+-- native constructor is deliberately unavailable so removed UI cannot return.
+LoadGameScreen.create=function() error('Native configuration UI must not be created') end
+UIFont={Small=1,Medium=2,Large=3}
+getTextManager=function() return {getFontHeight=function() return 16 end,MeasureStringX=function(_,_,s) return #s*8 end} end
+getTexture=function() return nil end
+local function widget(x,y,w,h)
+    local o={x=x,y=y,width=w,height=h,items={},selected=1,children={},enable=true}
+    function o:initialise() end
+    function o:instantiate() end
+    function o:removeChild(c) for i=#self.children,1,-1 do if self.children[i]==c then table.remove(self.children,i) end end end
+    function o:addChild(c) self.children[#self.children+1]=c;c.parent=self end
+    function o:setX(v) self.x=v end
+    function o:setY(v) self.y=v end
+    function o:setWidth(v) self.width=v end
+    function o:setHeight(v) self.height=v end
+    function o:setAnchorLeft() end
+    function o:setAnchorRight() end
+    function o:setAnchorTop() end
+    function o:setAnchorBottom() end
+    function o:setVisible(v) self.visible=v end
+    function o:setEnable(v) self.enable=v end
+    function o:setBorderRGBA() end
+    function o:setBackgroundRGBA() end
+    function o:setTooltip() end
+    function o:setSound() end
+    function o:setTitle(v) self.title=v end
+    function o:setOnMouseDoubleClick() end
+    function o:setClearButton() end
+    function o:addOption(v) self.items[#self.items+1]=v end
+    return o
+end
+ISLabel={new=function(_,x,y,h,name) local o=widget(x,y,100,h);o.name=name;return o end}
+ISTextEntryBox={new=function(_,text,x,y,w,h) return widget(x,y,w,h) end}
+ISScrollingListBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
+ISPanelJoypad={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
+ISComboBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
+ISButton={new=function(_,x,y,w,h,title,target,callback)
+    local o=widget(x,y,w,h);o.title=title;o.target=target;o.onclick=callback;return o
+end}
+local built=setmetatable(widget(0,0,1200,736), {__index=B})
+built:create()
+assert(built.configPanel==nil and built.configButton==nil and built.modSearch==nil)
+assert(built.playButton.internal=='PLAY' and built.deleteButton.internal=='DELETE')
+local played=false
+built.clickPlay=function() played=true end
+built.listbox.items={{item={folder='Sandbox/Test'}}}
+built:onOptionMouseDown(built.playButton)
+assert(played, 'Play must still use the native loading path without configuration controls')
+IsoWorld={getWorldVersion=function() return 250 end}
+local maps=true
+built.checkMapsAvailable=function() return maps end
+local candidate=built.listbox.items[1].item
+candidate.worldVersion=250;candidate.mapName='Muldraugh, KY';candidate.gameMode='Sandbox';candidate.playerAlive=true
+built:disableBtn();assert(built.playButton.enable and built.deleteButton.enable)
+maps=false;built:disableBtn();assert(not built.playButton.enable and built.deleteButton.enable)
+maps=true;candidate.worldVersion=251;built:disableBtn();assert(not built.playButton.enable)
+candidate.worldVersion=200;built:disableBtn();assert(not built.playButton.enable)
+candidate.worldVersion=250;candidate.gameMode='A Really CD DA';candidate.playerAlive=false
+built:disableBtn();assert(not built.playButton.enable)
+built.listbox.items={};built:disableBtn();assert(not built.playButton.enable and not built.deleteButton.enable)
+-- Removed detail controls must not be created or remain in keyboard navigation.
+assert(built.modList==nil and built.modSummaryButton==nil)
+Keyboard.KEY_TAB=10;Keyboard.KEY_RETURN=11;Keyboard.KEY_Q=12;Keyboard.KEY_E=13
+local focused=false
+built.searchEntry.isFocused=function() return focused end
+built.searchEntry.unfocus=function() focused=false end
+built.searchEntry.focus=function() focused=true end
+built:keyboard(Keyboard.KEY_TAB);assert(built.keyboardTarget==1 and focused)
+built:keyboard(Keyboard.KEY_TAB);assert(built.keyboardTarget==2 and not focused)
+built:keyboard(Keyboard.KEY_TAB);assert(built.keyboardTarget==1 and focused)
+local rotations=0
+built.hasAppearance=true
+built.avatar={turnLeftButton={forceClick=function() rotations=rotations-1 end},turnRightButton={forceClick=function() rotations=rotations+1 end}}
+built:keyboard(Keyboard.KEY_Q);assert(rotations==0, 'Typing must not rotate the character')
+focused=false
+built:keyboard(Keyboard.KEY_Q);assert(rotations==-1)
+built:keyboard(Keyboard.KEY_E);assert(rotations==0)
+-- Preview switching remembers each world independently and never loads it.
+local stored={}
+SaveManagerAppearanceStore.writeView=function(folder,view) stored[folder]=view;return true end
+local preview=setmetatable({canAppearance=true,previewMode="character",previewPreferences={},
+    selectedSave=function() return {folder="Sandbox/A"} end,
+    updateAppearance=function(self,save) self.previewMode=self.previewPreferences[save.folder] end,
+    layoutDetails=function() end}, {__index=B})
+preview:togglePreview();assert(stored["Sandbox/A"]=="thumbnail" and preview.previewMode=="thumbnail")
+preview:togglePreview();assert(stored["Sandbox/A"]=="character")
+preview.canAppearance=false;preview:togglePreview();assert(stored["Sandbox/A"]=="thumbnail")
+preview:togglePreview();assert(stored["Sandbox/A"]=="character")
+preview.canAppearance=true;preview.modal=visible(true)
+preview:togglePreview();assert(stored["Sandbox/A"]=="character")
+preview.modal=nil;SaveManagerAppearanceStore.writeView=function() return false end
+preview:togglePreview();assert(preview.error and preview.previewMode=="thumbnail")
+print('Save Manager browser state checks passed')
