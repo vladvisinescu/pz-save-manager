@@ -22,7 +22,7 @@ function P:setSnapshot(snapshot)
 end
 function P:refreshLayout()
     local line=getTextManager():getFontHeight(UIFont.Small)
-    self.top=line+16;self.bottom=self.height-10
+    self.top=10;self.bottom=self.height-10
     self.viewport=math.max(1,self.bottom-self.top)
     if self.layoutWidth~=self.width or self.layoutLine~=line then
         self.cell=math.max(32,line+12)
@@ -46,7 +46,6 @@ function P:prerender()
     ISPanelJoypad.prerender(self)
     self:refreshLayout()
     local line=self.layoutLine
-    U.clipped(self,"Last captured inventory",10,7,self.width-20,UIFont.Small,0.66,0.74,0.68)
     if not self.snapshot then
         U.clipped(self,self.captureDisabled and "Enable Save Manager in this" or "Available after playing",10,self.top+8,self.width-20,UIFont.Small,0.49,0.57,0.51)
         U.clipped(self,self.captureDisabled and "save’s mods, then play and save" or "and saving with Save Manager",10,self.top+line+12,self.width-20,UIFont.Small,0.49,0.57,0.51)
