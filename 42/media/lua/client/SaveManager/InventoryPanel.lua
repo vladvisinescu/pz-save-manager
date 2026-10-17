@@ -8,8 +8,8 @@ local colors={[0]={0.57,0.55,0.39},{0.54,0.43,0.27},{0.34,0.49,0.39},{0.30,0.43,
 function P:new(browser)
     local o=ISPanelJoypad.new(self,0,0,200,250)
     o.browser=browser;o.offset=0;o.selected=0;o.textures={}
-    o.backgroundColor={r=0.025,g=0.035,b=0.03,a=0.85}
-    o.borderColor={r=0.22,g=0.28,b=0.24,a=0.65}
+    o.background=false
+    o.borderColor={r=0,g=0,b=0,a=0}
     return o
 end
 function P:setSnapshot(snapshot)
@@ -22,11 +22,11 @@ function P:setSnapshot(snapshot)
 end
 function P:refreshLayout()
     local line=getTextManager():getFontHeight(UIFont.Small)
-    self.top=10;self.bottom=self.height-10
+    self.top=line+8;self.bottom=self.height
     self.viewport=math.max(1,self.bottom-self.top)
     if self.layoutWidth~=self.width or self.layoutLine~=line then
         self.cell=math.max(32,line+12)
-        local columns=math.max(1,math.floor((self.width-24)/self.cell))
+        local columns=math.max(1,math.floor(self.width/self.cell))
         self.tiles,self.sections,self.contentHeight=I.layout(self.snapshot and self.snapshot.entries,columns,self.cell,line)
         self.layoutWidth=self.width;self.layoutLine=line
     end
@@ -46,20 +46,21 @@ function P:prerender()
     ISPanelJoypad.prerender(self)
     self:refreshLayout()
     local line=self.layoutLine
+    U.clipped(self,"Inventory",0,0,self.width,UIFont.Small,0.66,0.74,0.68)
     if not self.snapshot then
-        U.clipped(self,self.captureDisabled and "Enable Save Manager in this" or "Available after playing",10,self.top+8,self.width-20,UIFont.Small,0.49,0.57,0.51)
-        U.clipped(self,self.captureDisabled and "save’s mods, then play and save" or "and saving with Save Manager",10,self.top+line+12,self.width-20,UIFont.Small,0.49,0.57,0.51)
+        U.clipped(self,self.captureDisabled and "Enable Save Manager in this" or "Available after playing",0,self.top,self.width,UIFont.Small,0.49,0.57,0.51)
+        U.clipped(self,self.captureDisabled and "save’s mods, then play and save" or "and saving with Save Manager",0,self.top+line+4,self.width,UIFont.Small,0.49,0.57,0.51)
         return
     end
-    self:setStencilRect(6,self.top,self.width-12,self.viewport)
+    self:setStencilRect(0,self.top,self.width,self.viewport)
     for _,section in ipairs(self.sections) do
         local y=self.top+section.y-self.offset
         local color=colors[section.group]
-        U.clipped(self,section.title.."  /  "..section.count,10,y,self.width-24,UIFont.Small,color[1]+0.25,color[2]+0.25,color[3]+0.25)
-        if section.empty then U.clipped(self,section.group==0 and "Nothing held" or "None carried",10,y+line+12,self.width-24,UIFont.Small,0.43,0.49,0.45) end
+        U.clipped(self,section.title.."  /  "..section.count,0,y,self.width,UIFont.Small,color[1]+0.25,color[2]+0.25,color[3]+0.25)
+        if section.empty then U.clipped(self,section.group==0 and "Nothing held" or "None carried",0,y+line+12,self.width,UIFont.Small,0.43,0.49,0.45) end
     end
     for index,tile in ipairs(self.tiles) do
-        local x,y,w,h=10+tile.x,self.top+tile.y-self.offset,tile.w-3,tile.h-3
+        local x,y,w,h=tile.x,self.top+tile.y-self.offset,tile.w-3,tile.h-3
         if y+h>=self.top and y<=self.bottom then
             local entry=tile.entry
             local color=colors[entry.group]
@@ -91,8 +92,8 @@ function P:prerender()
         local track=self.viewport
         local thumb=math.max(12,track*self.viewport/self.contentHeight)
         local pos=(track-thumb)*self.offset/(self.contentHeight-self.viewport)
-        self:drawRect(self.width-5,self.top,2,track,0.35,0.25,0.32,0.27)
-        self:drawRect(self.width-5,self.top+pos,2,thumb,0.8,0.56,0.65,0.57)
+        self:drawRect(self.width-2,self.top,2,track,0.35,0.25,0.32,0.27)
+        self:drawRect(self.width-2,self.top+pos,2,thumb,0.8,0.56,0.65,0.57)
     end
     if self.hoverActive then self:updateHover() end
 end
@@ -124,7 +125,7 @@ function P:updateHover()
         (browser and browser.modal and browser.modal:isVisible()) then self:hoverName(nil);return end
     local mx,my=self:getMouseX(),self:getMouseY()
     if my<self.top or my>self.bottom then self:hoverName(nil);return end
-    local x,y=mx-10,my-self.top+self.offset
+    local x,y=mx,my-self.top+self.offset
     for index,tile in ipairs(self.tiles) do
         if x>=tile.x and x<tile.x+tile.w-3 and y>=tile.y and y<tile.y+tile.h-3 then
             self.selected=index;self:hoverName(tile.entry.name);return

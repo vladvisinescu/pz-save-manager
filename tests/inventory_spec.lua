@@ -203,12 +203,13 @@ end}
 local drawn={}
 panel.drawText=function(_,text) drawn[#drawn+1]=text end
 panel:setSnapshot(capture);panel:prerender()
-assert(panel.bottom==panel.height-10, 'Removing the footer must return its space to the grid')
+assert(panel.bottom==panel.height and panel.top==panel.layoutLine+8, 'Only the heading gap may reserve grid space')
+assert(drawn[1]=='Inventory')
 for _,text in ipairs(drawn) do
     assert(text~='Select an item to inspect' and text~='Scroll / D-pad to browse' and not text:find('Carried  /'))
 end
 local tile=panel.tiles[1]
-hoverX=10+tile.x+5;hoverY=panel.top+tile.y+5
+hoverX=tile.x+5;hoverY=panel.top+tile.y+5
 panel:onMouseMove(0,0)
 assert(panel.tooltipUI.visible and panel.tooltipUI.added and panel.tooltipUI.name==tile.entry.name and panel.tooltipUI.description=='')
 hoverY=0;panel:onMouseMove(0,0);assert(not panel.tooltipUI.visible)
