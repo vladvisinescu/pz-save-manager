@@ -8,7 +8,6 @@ require "SaveManager/UI"
 require "SaveManager/AppearanceStore"
 require "SaveManager/InventoryStore"
 require "SaveManager/InventoryPanel"
-require "SaveManager/PreviewEquipment"
 require "SaveManager/PreviewMotion"
 if isDemo() then return end
 

@@ -62,7 +62,6 @@ end
 function P.descriptor(save, snapshot, loadedIDs)
     local valid, reason = P.validate(save, snapshot, loadedIDs)
     if not valid then return nil, reason end
-    local heldPreview=false
     local pending,skipped=false,{}
     local ok, result = pcall(function()
         -- Avoid registering a survivor in the world's descriptor map.
@@ -99,11 +98,6 @@ function P.descriptor(save, snapshot, loadedIDs)
             end)
             if not restored then skip("reconstruction failed") end
         end
-        if SaveManagerPreviewEquipment then
-            local attached,held,waiting=pcall(SaveManagerPreviewEquipment.attach,desc,save,snapshot)
-            heldPreview=attached and held or false
-            pending=pending or (attached and waiting) or false
-        end
         return desc
     end)
     if not ok or not result then return nil, "Appearance unavailable: use thumbnail" end
@@ -112,11 +106,11 @@ function P.descriptor(save, snapshot, loadedIDs)
         if report~="" then print("[SaveManager] Preview clothing: "..report) end
         P.lastSkipped=report
     end
-    return result,nil,pending,heldPreview
+    return result,nil,pending
 end
 
 function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
-    local desc, reason, pending, heldPreview = P.descriptor(save, snapshot, loadedIDs)
+    local desc, reason, pending = P.descriptor(save, snapshot, loadedIDs)
     if not desc then return nil, reason end
     if pending then return nil,"Appearance loading: use thumbnail",true end
     local ok, widget = pcall(function()
@@ -142,7 +136,7 @@ function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
         model.avatarPanel:setDirection(IsoDirections.SE)
         model.avatarPanel:setDoRandomExtAnimations(false)
         model:setSurvivorDesc(desc)
-        if SaveManagerPreviewMotion then SaveManagerPreviewMotion.apply(model,save,heldPreview) end
+        if SaveManagerPreviewMotion then SaveManagerPreviewMotion.apply(model,save) end
         return model
     end)
     if not ok then return nil, "Preview unavailable: use thumbnail" end

@@ -1,7 +1,0 @@
-name=Save Manager - Held Weapon Prototype (retired)
-id=PZSaveManagerHeldPrototype
-modversion=0.2.0
-versionMin=42.21
-require=PZSaveManager
-loadModAfter=PZSaveManager
-description=Compatibility shim for the retired preview experiment. Current Save Manager includes AK74 hand rendering; this add-on is no longer needed.
