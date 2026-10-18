@@ -1,0 +1,44 @@
+{
+  "run_seconds": 180.012,
+  "rss_min_mib": 4250.421875,
+  "rss_max_mib": 4460.46875,
+  "rss_last_mib": 4324.34375,
+  "swap_growth_mib": 0.0,
+  "ending": {
+    "event": "end",
+    "reason": "time_limit",
+    "termination_sent": true
+  },
+  "segments": {
+    "menu": {
+      "sample_elapsed_range_seconds": [
+        10,
+        30
+      ],
+      "samples": 4,
+      "rss_min_mib": 4264.703125,
+      "rss_max_mib": 4460.46875,
+      "mean_process_cpu_percent": 133.18095241015803
+    },
+    "preview": {
+      "sample_elapsed_range_seconds": [
+        60,
+        130
+      ],
+      "samples": 14,
+      "rss_min_mib": 4250.421875,
+      "rss_max_mib": 4299.75,
+      "mean_process_cpu_percent": 135.57181801997524
+    },
+    "mods_overlay": {
+      "sample_elapsed_range_seconds": [
+        155,
+        175
+      ],
+      "samples": 4,
+      "rss_min_mib": 4321.890625,
+      "rss_max_mib": 4324.34375,
+      "mean_process_cpu_percent": 142.48602116748054
+    }
+  }
+}

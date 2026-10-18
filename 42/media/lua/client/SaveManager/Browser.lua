@@ -9,6 +9,7 @@ require "SaveManager/AppearanceStore"
 require "SaveManager/InventoryStore"
 require "SaveManager/InventoryPanel"
 require "SaveManager/PreviewMotion"
+require "SaveManager/PreviewDance"
 if isDemo() then return end
 
 SaveManagerBrowser = LoadGameScreen:derive("SaveManagerBrowser")
@@ -215,6 +216,7 @@ function B:updateAppearanceCover()
 end
 
 function B:updateAppearance(save,retrying)
+    if SaveManagerDiagnostics then SaveManagerDiagnostics.count("appearanceRequests") end
     local started=getTimestampMs()
     if not retrying then self.appearanceRetry=nil;self.appearanceStarted=started end
     self.hasAppearance=false

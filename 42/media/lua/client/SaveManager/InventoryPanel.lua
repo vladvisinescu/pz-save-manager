@@ -16,7 +16,10 @@ function P:setSnapshot(snapshot)
     self:hoverName(nil);self.hoverActive=false
     self.snapshot=snapshot;self.offset=0;self.selected=0;self.textures={};self.layoutWidth=nil
     for _,entry in ipairs(snapshot and snapshot.entries or {}) do
-        local ok,texture=pcall(getTexture,entry.icon)
+        -- Normalize older captures too; no need to replay a migrated save.
+        local path=I.iconPath(entry.icon)
+        local ok,texture=pcall(getTexture,path)
+        if (not ok or not texture) and path~=entry.icon then ok,texture=pcall(getTexture,entry.icon) end
         self.textures[entry]=ok and texture or false
     end
 end
@@ -47,8 +50,6 @@ function P:prerender()
     self:refreshLayout()
     local line=self.layoutLine
     if not self.snapshot then
-        U.clipped(self,self.captureDisabled and "Enable Save Manager in this" or "Available after playing",0,self.top,self.width,UIFont.Small,0.49,0.57,0.51)
-        U.clipped(self,self.captureDisabled and "save’s mods, then play and save" or "and saving with Save Manager",0,self.top+line+4,self.width,UIFont.Small,0.49,0.57,0.51)
         return
     end
     self:setStencilRect(0,self.top,self.width,self.viewport)
@@ -56,7 +57,6 @@ function P:prerender()
         local y=self.top+section.y-self.offset
         local color=colors[section.group]
         U.clipped(self,section.title.."  /  "..section.count,0,y,self.width,UIFont.Small,color[1]+0.25,color[2]+0.25,color[3]+0.25)
-        if section.empty then U.clipped(self,section.group==0 and "Nothing held" or "None carried",0,y+line+12,self.width,UIFont.Small,0.43,0.49,0.45) end
     end
     for index,tile in ipairs(self.tiles) do
         local x,y,w,h=tile.x,self.top+tile.y-self.offset,tile.w-3,tile.h-3

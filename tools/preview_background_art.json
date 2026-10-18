@@ -1,0 +1,7 @@
+{
+  "tool": "built-in image_gen",
+  "date": "2026-10-18",
+  "reference": "42/media/ui/SaveManager/PreviewRoom.png",
+  "output": "42/media/ui/SaveManager/PreviewRoomSafehouse.png",
+  "prompt": "Edit target: the supplied neutral-room game preview background. Create a polished second test backdrop for a Project Zomboid character viewer. Preserve EXACT composition and perspective: tall portrait approximately 8:15 aspect, single flat rear wall upper 72% of image, straight horizontal wall/floor meeting at y=72%, floor lower 28%, shallow downward view, central standing point x=50%, y=90%. Camera is fixed; there is no character in this image. Replace the plain surfaces with quiet, finely textured aged blue-gray plaster on wall and pale warm gray concrete floor, a narrow worn baseboard, very restrained 1990s utilitarian safehouse mood. Remove the test grid guidelines completely. Subtle low-poly videogame environmental artwork rather than photographic details, muted palette, soft broad light from upper left, open uncluttered center. Soft diffuse small contact shadow at x=50%, y=90%, not a spotlight or hard circle. Very gentle edge vignette. Make the wall fairly light because the game multiplies this texture by 0.4. No doors, windows, furniture, objects, people, lettering, logos, borders, UI or watermark. Keep wall/floor seam and floor shadow position precisely. One finished seamless flat backdrop asset, not a mockup."
+}

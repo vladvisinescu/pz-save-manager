@@ -3,7 +3,7 @@ local P = {}
 SaveManagerAppearance = P
 
 local function supportedVisual(value)
-    return type(value)=="string" and #value<=4096 and value:match("^version=1;type=[%w_]+%.[%w_]+;")
+    return type(value)=="string" and #value<=4096 and value:match("^version=1;type=[%w_%-]+%.[%w_%-]+;")
 end
 
 function P.capture(player, folder, loadedIDs)
@@ -60,6 +60,7 @@ function P.validate(save, snapshot, loadedIDs)
 end
 
 function P.descriptor(save, snapshot, loadedIDs)
+    if SaveManagerDiagnostics then SaveManagerDiagnostics.count("descriptorBuilds") end
     local valid, reason = P.validate(save, snapshot, loadedIDs)
     if not valid then return nil, reason end
     local pending,skipped,pendingAssets=false,{},{}
@@ -73,7 +74,7 @@ function P.descriptor(save, snapshot, loadedIDs)
         for _, value in ipairs(snapshot.clothing) do
             -- Item factories resolve installed scripts; missing, unsupported or
             -- not-ready visuals never get attached to the preview descriptor.
-            local fullType=type(value)=="string" and value:match(";type=([%w_]+%.[%w_]+);") or "unknown"
+            local fullType=type(value)=="string" and value:match(";type=([%w_%-]+%.[%w_%-]+);") or "unknown"
             local function skip(reason,waiting,asset)
                 skipped[#skipped+1]=fullType.."="..reason
                 pending=pending or waiting or false
@@ -126,9 +127,19 @@ function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
         if not model then
             model = CharacterCreationAvatar:new(x, y, width, height)
             model:initialise(); model:instantiate()
+            if SaveManagerDiagnostics then SaveManagerDiagnostics.count("widgetsCreated") end
+            local nativePrerender=model.prerender
+            model.prerender=function(self,...)
+                if SaveManagerDiagnostics then SaveManagerDiagnostics.count("avatarDraws") end
+                return nativePrerender(self,...)
+            end
             -- CharacterCreationAvatar already frames its model viewport.
             -- Suppress the inherited panel frame so only that border remains.
             model.background = false
+            -- Keep the native avatar renderer and camera. Its regular texture
+            -- backdrop needs no extra model, world, or per-frame scene work.
+            local backdrop=getTexture and getTexture("media/ui/SaveManager/PreviewRoomSafehouse.png")
+            if backdrop then model.avatarBackgroundTexture=backdrop end
             model:removeChild(model.animCombo)
             model.animCombo = nil
             model.joypadButtons={};model.joypadButtonsY={};model.allJoypadButtons={}
@@ -137,9 +148,14 @@ function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
             model.turnRightButton:setTooltip("Turn character right (E)")
         end
         P.resize(model,x,y,width,height)
-        model.avatarPanel:setDirection(IsoDirections.SE)
+        if model.saveManagerMotionFolder~=save.folder then
+            model.avatarPanel:setDirection(IsoDirections.SE)
+        end
         model.avatarPanel:setDoRandomExtAnimations(false)
-        if model.saveManagerDescriptor~=desc then model:setSurvivorDesc(desc) end
+        if model.saveManagerDescriptor~=desc then
+            if SaveManagerDiagnostics then SaveManagerDiagnostics.count("submissions") end
+            model:setSurvivorDesc(desc)
+        end
         model.saveManagerDescriptor=desc
         model.saveManagerSnapshot=snapshot
         if SaveManagerPreviewMotion then SaveManagerPreviewMotion.apply(model,save) end

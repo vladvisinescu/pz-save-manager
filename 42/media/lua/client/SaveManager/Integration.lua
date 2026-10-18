@@ -1,4 +1,5 @@
 require "OptionScreens/MainScreen"
+require "SaveManager/Diagnostics"
 require "SaveManager/Browser"
 require "SaveManager/PreviewWarmup"
 if isDemo() then return end
@@ -43,6 +44,16 @@ local mainPrerender=MainScreen.prerender
 function MainScreen:prerender()
     mainPrerender(self)
     SaveManagerPreviewWarmup.tick(self)
+    if SaveManagerDiagnostics and SaveManagerDiagnostics.enabled then
+        local browser=self.saveManagerBrowser
+        local visible=browser and browser:isReallyVisible()
+        local state=self.inGame and "game" or "menu"
+        if visible then
+            state=browser.modScreen and browser.modScreen:isVisible() and "mods" or
+                (browser.hasAppearance and "preview" or "thumbnail")
+        end
+        SaveManagerDiagnostics.frame(state)
+    end
 end
 
 local resolutionChange = MainScreen.onResolutionChange

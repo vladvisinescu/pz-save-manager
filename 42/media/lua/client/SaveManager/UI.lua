@@ -101,12 +101,24 @@ function U.setActionIcon(button, path, screen)
         -- Leave native controller hints and their sizing alone. Hide decorative
         -- icons across the screen while controller focus is active.
         local controller = screen.joyfocus or self.joypadFocused or (self.isJoypad and self.joypadTexture)
-        local size, nativeSize = 20, self.joypadTextureWH
+        local size, gap = 20, 8
         local textWidth = U.measure(self.font,self.title)
-        self.iconTexture = not controller and textWidth + size + 20 <= self.width and texture or nil
-        if self.iconTexture then self.joypadTextureWH = size end
+        self.iconTexture = nil
+        if controller or textWidth + size + gap + 20 > self.width then
+            nativeRender(self)
+            return
+        end
+        -- Native ISButton centers the text alone and puts its icon to the
+        -- left. Draw our decorative pair together, retaining native chrome.
+        local title=self.title
+        self.title=""
         nativeRender(self)
-        self.joypadTextureWH = nativeSize
+        self.title=title
+        local x=(self.width-textWidth-size-gap)/2
+        self:drawTextureScaled(texture,x,(self.height-size)/2,size,size,1,1,1,1)
+        local color=self.enable and self.textColor or {r=0.3,g=0.3,b=0.3,a=1}
+        self:drawText(title,x+size+gap,(self.height-getTextManager():getFontHeight(self.font))/2+(self.yoffset or 0),
+            color.r,color.g,color.b,color.a,self.font)
     end
 end
 

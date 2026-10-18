@@ -55,6 +55,22 @@ local save={folder='Sandbox/Test',players={{name='Ada Lovelace',sqlID=1,isDead=f
     activeMods={getMods=function() return javaList({'PZSaveManager'}) end}}
 local desc=assert(P.descriptor(save,snapshot,{'PZSaveManager'}))
 assert(desc~=player and desc.forename=='Ada' and desc.female and desc.worn.Shirt==item)
+local originalClothing=clothing
+clothing='version=1;type=Base.Military_Shirt_Classic-Black;textureChoice=0;'
+values={clothing}
+local modded=assert(P.capture(player,'Sandbox/Test',{}))
+assert(modded.clothing[1]==clothing,'Hyphenated clothing must be captured')
+local scriptLookup=getScriptManager
+getScriptManager=function() return {FindItem=function(_,id)
+    assert(id=='Base.Military_Shirt_Classic-Black');return {}
+end} end
+assert(P.descriptor(save,modded,{}).worn.Shirt==item,'Hyphenated clothing must reconstruct')
+getScriptManager=scriptLookup
+for _,invalid in ipairs({'Base.Bad/Path','Base.Bad.Item','Base.Bad\\Path'}) do
+    values={'version=1;type='..invalid..';'}
+    assert(#P.capture(player,'Sandbox/Test',{}).clothing==0)
+end
+clothing=originalClothing;values={clothing}
 -- Bags use CanBeEquipped, not clothing's BodyLocation. Keep the native value.
 local factory=ItemVisual.createLastStandItem
 local back={}

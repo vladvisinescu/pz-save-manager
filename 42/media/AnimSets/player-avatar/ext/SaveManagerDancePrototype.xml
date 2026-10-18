@@ -1,0 +1,12 @@
+<animNode>
+    <m_Name>SaveManagerDancePrototype</m_Name>
+    <m_AnimName>SaveManagerDancePrototype</m_AnimName>
+    <m_Looped>false</m_Looped>
+    <m_BlendTime>0.25</m_BlendTime>
+    <m_SpeedScale>1.06</m_SpeedScale>
+    <m_Conditions>
+        <m_Name>Ext</m_Name>
+        <m_Type>EQU</m_Type>
+        <m_Value>77</m_Value>
+    </m_Conditions>
+</animNode>

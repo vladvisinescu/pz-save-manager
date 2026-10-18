@@ -25,7 +25,7 @@ function S.encode(s)
     if entries~=#s.entries then return nil end
     for _,e in ipairs(s.entries) do
         if type(e)~="table" or type(e.group)~="number" or type(e.count)~="number" or type(e.w)~="number" or type(e.h)~="number" or
-            not line(e.fullType) or not e.fullType:match("^[%w_]+%.[%w_]+$") or not line(e.name) or not line(e.icon) or
+            not line(e.fullType) or not e.fullType:match("^[%w_%-]+%.[%w_%-]+$") or not line(e.name) or not line(e.icon) or
             not number(e.group,3) or not number(e.count,8192) or e.count<1 or
             not number(e.w,4) or e.w<1 or not number(e.h,3) or e.h<1 or type(e.equipped)~="boolean" then return nil end
         for _,value in ipairs({e.fullType,e.name,e.icon,tostring(e.group),tostring(e.count),tostring(e.w),tostring(e.h),tostring(e.equipped)}) do

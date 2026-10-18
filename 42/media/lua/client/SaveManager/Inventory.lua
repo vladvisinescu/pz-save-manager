@@ -8,11 +8,25 @@ local function clean(value,max)
     return tostring(value or ""):gsub("[%z\r\n]"," "):sub(1,max or 512)
 end
 
+-- Mod textures may report an absolute installation path. Keep the native
+-- media key (including case and variants) so captures survive moving a mod.
+function I.iconPath(value)
+    local path=tostring(value or ""):gsub("\\","/")
+    return path:match("/(media/textures/.+)$") or path
+end
+
 function I.category(item)
     if item:IsWeapon() then return 1 end
     local category=item:getDisplayCategory()
     if category=="ProtectiveGear" or category=="Armor" or category=="Armour" then return 2 end
-    if instanceof(item,"Clothing") and item:getBulletDefense()>0 then return 2 end
+    if instanceof(item,"Clothing") then
+        if item:getBulletDefense()>0 then return 2 end
+        -- Modded armor may use its own category and protect only against bites
+        -- or scratches. Ordinary clothing with those stats stays excluded.
+        local name=type(category)=="string" and category:lower() or ""
+        if (name:find("protection",1,true) or name:find("armor",1,true) or name:find("armour",1,true)) and
+            (item:getScratchDefense()>0 or item:getBiteDefense()>0) then return 2 end
+    end
     if item:IsFood() or item:isPureWater(true) then return 3 end
     if item:isWaterSource() and item:getCurrentUses()>0 then return 3 end
 end
@@ -44,7 +58,7 @@ function I.capture(player,folder)
                     local fullType=clean(item:getFullType())
                     local name=clean(item:getName())
                     local texture=item:getTexture()
-                    local icon=texture and clean(texture:getName()) or ""
+                    local icon=texture and clean(I.iconPath(texture:getName())) or ""
                     local equipped=held[item] or player:isEquipped(item)
                     local w,h=1,1
                     if item:IsWeapon() then w=item:isTwoHandWeapon() and 4 or 2;h=item:isTwoHandWeapon() and 2 or 1
@@ -101,7 +115,6 @@ function I.layout(entries,columns,cell,line)
     local y=0
     for _,group in ipairs(I.order) do
         local section={title=I.groups[group],group=group,y=y,count=0}
-        sections[#sections+1]=section
         y=y+line+6
         local occupied,rows={},0
         for _,entry in ipairs(entries or {}) do
@@ -124,8 +137,12 @@ function I.layout(entries,columns,cell,line)
                 rows=math.max(rows,row+h);section.count=section.count+entry.count
             end
         end
-        section.empty=rows==0
-        y=y+math.max(1,rows)*cell+12
+        if rows>0 then
+            sections[#sections+1]=section
+            y=y+rows*cell+12
+        else
+            y=section.y
+        end
     end
     return tiles,sections,y
 end

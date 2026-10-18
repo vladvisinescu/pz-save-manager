@@ -116,18 +116,25 @@ assert(close.title=='X', 'Missing close textures must fall back to a supported c
 -- crowd labels at smaller widths or after a title changes.
 local icon, hint, owner = {}, {}, {}
 local frames={}
-local action={width=150,title='Play',font=UIFont.Small,joypadTextureWH=32}
+local pair={}
+local action={width=150,height=48,title='Play',font=UIFont.Small,joypadTextureWH=32,
+    enable=true,textColor={r=1,g=1,b=1,a=1}}
+action.drawTextureScaled=function(_,tex,x,y,w,h) pair.icon={texture=tex,x=x,w=w} end
+action.drawText=function(_,text,x) pair.text={title=text,x=x} end
 action.render=function(self)
     frames[#frames+1]={icon=self.iconTexture,hint=self.joypadTexture,size=self.joypadTextureWH,title=self.title}
 end
 getTexture=function() return icon end
 SaveManagerUI.setActionIcon(action,'native-icon',owner)
-action:render();assert(frames[1].icon==icon and frames[1].size==20 and action.joypadTextureWH==32)
+action:render();assert(frames[1].icon==nil and frames[1].title=='' and action.title=='Play')
+assert(pair.icon.texture==icon and pair.icon.w==20 and action.joypadTextureWH==32)
+assert(pair.icon.x==action.width-pair.text.x-SaveManagerUI.measure(action.font,action.title),
+    'The combined icon and text must have equal outer padding')
 owner.joyfocus={};action:render();assert(frames[2].icon==nil and frames[2].title=='Play')
 action.isJoypad=true;action.joypadTexture=hint;action:render()
 assert(frames[3].icon==nil and frames[3].hint==hint and frames[3].size==32)
 owner.joyfocus=nil;action.isJoypad=false;action.joypadTexture=nil;action:render()
-assert(frames[4].icon==icon)
+assert(frames[4].title=='' and pair.icon.texture==icon)
 action.width=30;action:render();assert(frames[5].icon==nil)
 action.width=150;action.title=string.rep('long',100);action:render();assert(frames[6].icon==nil)
 getTexture=function() return nil end

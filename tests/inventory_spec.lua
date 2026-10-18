@@ -3,6 +3,10 @@ require=function() end
 local callbacks={}
 Events={OnGameStart={Add=function(fn) callbacks.start=fn end},OnPostSave={Add=function(fn) callbacks.save=fn end}}
 local I=dofile('42/media/lua/client/SaveManager/Inventory.lua')
+assert(I.iconPath('/old/Steam/mods/Guns/42/media/textures/item_AK74.png')=='media/textures/item_AK74.png')
+assert(I.iconPath('C:\\Steam\\mods\\Guns\\42\\media\\textures\\item_M16.png')=='media/textures/item_M16.png')
+assert(I.iconPath('Item_Crowbar')=='Item_Crowbar')
+assert(I.iconPath('media/textures/Item_Variant_Blue.png')=='media/textures/Item_Variant_Blue.png')
 SaveManagerAppearanceStore={enabledForSave=function(save) return save and save.captureEnabled~=false end,path=function(folder)
     if type(folder)~='string' or folder=='' then return nil end
     local n=0;for j=1,#folder do n=(n*33+folder:byte(j))%4294967296 end
@@ -21,6 +25,8 @@ local function item(kind,fullType,name)
     function o:IsFood() return self.kind=='food' end
     function o:getDisplayCategory() return self.category end
     function o:getBulletDefense() return self.bullet end
+    function o:getScratchDefense() return self.scratch or 0 end
+    function o:getBiteDefense() return self.bite or 0 end
     function o:isPureWater() return self.kind=='water' end
     function o:isWaterSource() return self.kind=='legacyWater' end
     function o:getCurrentUses() return self.uses or 0 end
@@ -38,6 +44,15 @@ local pistol=item('weapon','MarzGuns.M1911','M1911')
 local vest=item('clothing','Base.Vest','Bulletproof vest');vest.class='Clothing';vest.bullet=30;vest.equipped=true
 local helmet=item('clothing','Base.Helmet','Helmet');helmet.category='ProtectiveGear'
 local shirt=item('clothing','Base.Shirt');shirt.class='Clothing'
+local guards=item('clothing','Base.Military_LegsProtectionLower_Patriot_Light-Black')
+guards.class='Clothing';guards.category='KATTAJ1_LegsProtectionLower';guards.scratch=15;guards.bite=10
+assert(I.category(guards)==2,'Modded melee-protection armor belongs in protective gear')
+shirt.scratch=10;shirt.bite=5
+assert(I.category(shirt)==nil,'Ordinary clothing defense must not fill protective gear')
+guards.scratch=0;guards.bite=0
+assert(I.category(guards)==nil,'A custom armor category without protection is not enough')
+guards.bite=10;assert(I.category(guards)==2)
+guards.class=nil;assert(I.category(guards)==nil);guards.class='Clothing'
 local food=item('food','Base.Apple','Apple')
 local food2=item('food','Base.Apple','Apple')
 local water=item('water','Base.WaterBottle','Water bottle');water.weight=1.2
@@ -100,6 +115,13 @@ local lines=assert(S.encode(capture))
 assert(#S.decode(lines,folder,build).entries==6)
 assert(not S.decode(lines,'Sandbox/Other',build) and not S.decode(lines,folder,'other'))
 local function copy(t) local o={};for k,v in pairs(t) do o[k]=v end;return o end
+local modded=copy(capture);modded.entries={copy(capture.entries[1]),copy(capture.entries[2])}
+modded.entries[1].fullType=guards.fullType
+local moddedLines=assert(S.encode(modded),'Hyphenated IDs must not invalidate the whole inventory')
+assert(S.decode(moddedLines,folder,build).entries[1].fullType==guards.fullType)
+for _,badType in ipairs({'Base.Bad/Path','Base.Bad;type=Other.Item','Base.Bad.Item','Base.Bad\\Path','Base.Bad\nName'}) do
+    modded.entries[1].fullType=badType;assert(not S.encode(modded))
+end
 for index,values in pairs({[9]={'257','-1','1.5'},[13]={'-1','4','nan'},[14]={'0','8193','nan'},[15]={'0','5'},[16]={'0','4'},[17]={'maybe'}}) do
     for _,value in ipairs(values) do local changed=copy(lines);changed[index]=value;assert(not S.decode(changed,folder,build)) end
 end
@@ -171,7 +193,7 @@ player.getInventory=function() error('capture failure') end;callbacks.save();ass
 -- Pack varied footprints without overlaps, preserving category order.
 for columns=4,12 do
     local tiles,sections,height=I.layout(capture.entries,columns,36,16)
-    assert(#tiles==6 and #sections==4 and sections[1].title=='In hands' and sections[2].title=='Weapons')
+    assert(#tiles==6 and #sections==3 and sections[1].title=='Weapons' and sections[1].y==0)
     local cells={}
     for _,tile in ipairs(tiles) do
         assert(tile.x>=0 and tile.x+tile.w<=columns*36 and tile.y+tile.h<=height)
@@ -180,6 +202,10 @@ for columns=4,12 do
         end end
     end
 end
+local emptyTiles,emptySections,emptyHeight=I.layout({},6,36,16)
+assert(#emptyTiles==0 and #emptySections==0 and emptyHeight==0)
+local heldTiles,heldSections=I.layout({{group=0,w=1,h=1,count=1}},6,36,16)
+assert(#heldTiles==1 and #heldSections==1 and heldSections[1].title=='In hands')
 -- Exercise the actual panel with simulated native drawing and focus calls.
 require=function() end
 ISPanelJoypad={derive=function() return {} end,prerender=function() end,onGainJoypadFocus=function() end}
@@ -189,7 +215,23 @@ require=realRequire
 UIFont={Small=1}
 getTextManager=function() return {getFontHeight=function() return 16 end,MeasureStringX=function(_,_,s) return #s*8 end} end
 getTexture=function() return nil end
-local panel=setmetatable({width=265,height=300,offset=0,selected=0,textures={}}, {__index=P})
+local panel=setmetatable({width=265,height=200,offset=0,selected=0,textures={}}, {__index=P})
+local migrated={icon='/old/Steam/mods/Guns/42/media/textures/item_AK74.png'}
+local iconCalls={}
+local rifleTexture={}
+getTexture=function(path)
+    iconCalls[#iconCalls+1]=path
+    if path=='media/textures/item_AK74.png' then return rifleTexture end
+end
+panel:setSnapshot({entries={migrated}})
+assert(panel.textures[migrated]==rifleTexture and #iconCalls==1,'Old absolute captures must resolve through the active mod media key')
+getTexture=function(path)
+    if path==migrated.icon then return rifleTexture end
+    error('Unavailable media key')
+end
+panel:setSnapshot({entries={migrated}})
+assert(panel.textures[migrated]==rifleTexture,'Keep the original texture path as a best-effort fallback')
+getTexture=function() return nil end
 local stencil=false
 panel.setStencilRect=function() assert(not stencil);stencil=true end
 panel.clearStencilRect=function() assert(stencil);stencil=false end
