@@ -11,16 +11,55 @@ function U.bounds(ui, x, y, w, h)
     if ui.hscroll then U.bounds(ui.hscroll, 0, h - 16, w - 13, 17) end
 end
 
-function U.clipped(ui, value, x, y, width, font, r, g, b)
-    value = tostring(value or "")
-    while #value > 0 and getTextManager():MeasureStringX(font, value) > width do
-        -- Remove a complete UTF-8 character, including its continuation bytes.
-        local last = #value
-        while last > 1 and value:byte(last) >= 128 and value:byte(last) < 192 do last = last - 1 end
-        value = value:sub(1, last - 1)
+-- Bounded caches avoid measuring unchanged labels on each render. Font
+-- heights participate in keys; mod reloads explicitly clear all cached data.
+local measurements,clips={},{}
+local measured,clippedCount=0,0
+function U.clearCache()
+    measurements,clips={},{};measured,clippedCount=0,0
+end
+local function fontKey(font)
+    return tostring(font)..':'..getTextManager():getFontHeight(font)..':'
+end
+function U.measure(font,value)
+    value=tostring(value or '')
+    local key=fontKey(font)..value
+    local width=measurements[key]
+    if width==nil then
+        width=getTextManager():MeasureStringX(font,value)
+        if measured>=512 then measurements={};measured=0 end
+        measurements[key]=width;measured=measured+1
     end
-    ui:drawText(value, x, y, r or 0.9, g or 0.92, b or 0.89, 1, font)
-    return value
+    return width
+end
+function U.clipped(ui,value,x,y,width,font,r,g,b)
+    value=tostring(value or '')
+    local key=fontKey(font)..tostring(width)..':'..value
+    local result=clips[key]
+    if result==nil then
+        result=value
+        if U.measure(font,value)>width then
+            -- Binary search complete UTF-8 prefixes rather than measuring
+            -- every character removed from a long label on every frame.
+            local ends={0}
+            for i=2,#value do
+                local byte=value:byte(i)
+                if byte<128 or byte>=192 then ends[#ends+1]=i-1 end
+            end
+            if #value>0 then ends[#ends+1]=#value end
+            local low,high,best=1,#ends,0
+            while low<=high do
+                local mid=math.floor((low+high)/2)
+                if U.measure(font,value:sub(1,ends[mid]))<=width then best=ends[mid];low=mid+1
+                else high=mid-1 end
+            end
+            result=value:sub(1,best)
+        end
+        if clippedCount>=512 then clips={};clippedCount=0 end
+        clips[key]=result;clippedCount=clippedCount+1
+    end
+    ui:drawText(result,x,y,r or 0.9,g or 0.92,b or 0.89,1,font)
+    return result
 end
 
 function U.spinner(ui,x,y)
@@ -47,9 +86,9 @@ function U.characterHeading(ui,name,mode,dead,x,y,width)
     local skull=dead and getTexture("media/ui/Skull1.png") or nil
     local size=math.min(20,height)
     local iconSpace=skull and size+8 or 0
-    local modeWidth=math.min(getTextManager():MeasureStringX(font,mode),math.floor(width*0.45))
+    local modeWidth=math.min(U.measure(font,mode),math.floor(width*0.45))
     local drawn=U.clipped(ui,name,x,y,width-modeWidth-14-iconSpace,font)
-    local nextX=x+getTextManager():MeasureStringX(font,drawn)
+    local nextX=x+U.measure(font,drawn)
     if skull then ui:drawTextureScaled(skull,nextX+6,y+(height-size)/2,size,size,0.85,1,1,1) end
     U.clipped(ui,mode,nextX+iconSpace+14,y,modeWidth,font,0.63,0.68,0.64)
 end
@@ -63,7 +102,7 @@ function U.setActionIcon(button, path, screen)
         -- icons across the screen while controller focus is active.
         local controller = screen.joyfocus or self.joypadFocused or (self.isJoypad and self.joypadTexture)
         local size, nativeSize = 20, self.joypadTextureWH
-        local textWidth = getTextManager():MeasureStringX(self.font, self.title)
+        local textWidth = U.measure(self.font,self.title)
         self.iconTexture = not controller and textWidth + size + 20 <= self.width and texture or nil
         if self.iconTexture then self.joypadTextureWH = size end
         nativeRender(self)

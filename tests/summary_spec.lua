@@ -45,6 +45,7 @@ assert(S.weaponTexture(summary)==texture)
 local packed=S.rows(summary,1000,texture)
 assert(packed[2][1].texture==texture)
 script.getDisplayName=function() return 'Other weapon' end
+S.clearCache()
 assert(not S.weaponTexture(summary), 'Missing modded scripts keep the name without an incorrect icon')
 -- Wide weapon art keeps its aspect ratio; compact tokens stay inside the pane.
 dofile('42/media/lua/client/SaveManager/UI.lua')
@@ -61,3 +62,15 @@ for _,entry in ipairs(texts) do
     assert(not entry.text:find('Axe',1,true), 'Only the top favourite is displayed')
 end
 print('Compact summary wrapping, top-only selection and native weapon icon checks passed')
+
+-- Switching saves with the same favourite reuses script lookup, while texture
+-- readiness can still be retried and mod changes clear positive/negative hits.
+S.clearCache()
+local scans=0
+script.getDisplayName=function() return 'GunsOfMarz AK-74' end
+getAllItems=function() scans=scans+1;return {size=function() return 1 end,get=function() return script end} end
+assert(S.weaponTexture(summary)==texture and S.weaponTexture(summary)==texture and scans==1)
+local missing={weapons={'Missing weapon'}}
+assert(not S.weaponTexture(missing) and not S.weaponTexture(missing) and scans==2)
+S.clearCache();assert(S.weaponTexture(summary)==texture and scans==3)
+print('Weapon lookup reuse and mod-change invalidation checks passed')

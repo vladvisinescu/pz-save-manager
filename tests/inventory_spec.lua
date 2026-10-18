@@ -112,12 +112,14 @@ changed=copy(lines);changed[12]=string.rep('x',513);assert(not S.decode(changed,
 -- Cache I/O and session events remain independent of the outfit cache.
 local disk,closed={},0
 local writeFailure,readFailure=false,false
+local reads=0
 getFileWriter=function(path,create,append)
     assert(create and not append);disk[path]={}
     return {writeln=function(_,value) if writeFailure then error('disk full') end;table.insert(disk[path],value) end,
         close=function() closed=closed+1 end}
 end
 getFileReader=function(path)
+    reads=reads+1
     if not disk[path] then return nil end
     local index=0
     return {readLine=function() if readFailure then error('unreadable') end;index=index+1;return disk[path][index] end,
@@ -125,11 +127,29 @@ getFileReader=function(path)
 end
 getCore=function() return {getVersion=function() return build end} end
 assert(S.write(folder,capture) and S.read(save))
+local cached=S.read(save)
+local firstReads=reads
+assert(S.read(save)==cached and reads==firstReads, 'Repeat selections must not reread inventory files')
+save.players[1].isDead=true
+assert(not S.read(save), 'Cache hits must still reject a changed survivor identity')
+save.players[1].isDead=false
+assert(S.read(save) and reads>firstReads)
+local originalBuild=build
+build='different';assert(not S.read(save));build=originalBuild
+assert(S.read(save))
+for i=1,4 do
+    local other=copy(capture);other.folder='Sandbox/Cache'..i
+    assert(S.write(other.folder,other))
+    assert(S.read({folder=other.folder,metadataDate=date,players=save.players}))
+end
+local beforeEvictionRead=reads
+assert(S.read(save) and reads==beforeEvictionRead+1, 'Only four decoded inventories should remain cached')
 save.captureEnabled=false
 assert(not S.read(save), 'A disabled save must not display its old inventory capture')
 save.captureEnabled=true
 assert(S.read(save))
 local before=closed
+S.clearCache()
 readFailure=true;assert(not S.read(save) and closed==before+1);readFailure=false
 writeFailure=true;assert(not S.write(folder,capture));writeFailure=false
 assert(not S.read(save), 'A partial write must not become a preview')

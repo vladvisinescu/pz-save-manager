@@ -56,10 +56,14 @@ end
 
 Events.OnModsModified.Add(function()
     SaveManagerAppearanceStore.clearCache()
+    SaveManagerInventoryStore.clearCache()
+    SaveManagerSummary.clearCache()
+    SaveManagerUI.clearCache()
     if MainScreen.instance then MainScreen.instance.saveManagerWarmup=nil end
     local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser
     if not browser then return end
     browser.detailSave = nil
+    browser.detailRowsCache=nil
     browser.summaryIconSnapshot=nil;browser.cachedSummaryIcon=nil
     for _, save in ipairs(browser.saves or {}) do
         save.mapsAvailable = nil

@@ -15,11 +15,21 @@ SaveManagerBrowser = LoadGameScreen:derive("SaveManagerBrowser")
 local B, M = SaveManagerBrowser, SaveManagerModel
 local clipped, bounds = SaveManagerUI.clipped, SaveManagerUI.bounds
 local function detailRows(browser,save)
+    local width=browser.infoPanel.width-browser.previewSize-40
+    local font=getTextManager():getFontHeight(UIFont.Small)
+    local cache=browser.detailRowsCache
+    if cache and cache.save==save and cache.width==width and cache.font==font and
+        cache.summary==browser.characterSummary and cache.icon==browser.summaryWeaponIcon and
+        cache.source==SaveManagerSummary and cache.difficulty==(save and save.difficulty) and
+        cache.players==(save and save.players) then return cache.rows,cache.quiet end
     local rows=M.detailRows(save)
     if rows[1] and rows[1]:sub(1,10)=="Survivor: " then table.remove(rows,1) end
-    local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary,browser.infoPanel.width-browser.previewSize-40,browser.summaryWeaponIcon) or {}
+    local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary,width,browser.summaryWeaponIcon) or {}
     local count=#quiet
     for _,row in ipairs(rows) do quiet[#quiet+1]=row end
+    browser.detailRowsCache={save=save,width=width,font=font,summary=browser.characterSummary,
+        icon=browser.summaryWeaponIcon,source=SaveManagerSummary,difficulty=save and save.difficulty,
+        players=save and save.players,rows=quiet,quiet=count}
     return quiet,count
 end
 local function showRoster(browser,save)
@@ -118,7 +128,7 @@ end
 function B:layout()
     local p, top, bottom = 16, 100, self.height - 84
     local left = math.floor((self.width - p * 3) * 0.43)
-    local labelWidth = getTextManager():MeasureStringX(UIFont.Medium, self.searchLabel.name)
+    local labelWidth = SaveManagerUI.measure(UIFont.Medium, self.searchLabel.name)
     local sortWidth = math.min(185, math.floor(left * 0.38))
     bounds(self.searchLabel, p, 56, labelWidth, 28)
     bounds(self.searchEntry, p + labelWidth + 12, 54, left - labelWidth - sortWidth - 24, 30)
@@ -136,7 +146,7 @@ function B:layout()
     }
     local total = 0
     for _, item in ipairs(buttons) do
-        item[2] = math.max(item[2], getTextManager():MeasureStringX(UIFont.Small, item[3]) + 52)
+        item[2] = math.max(item[2], SaveManagerUI.measure(UIFont.Small, item[3]) + 52)
         total = total + item[2]
     end
     local scale = math.min(1, (self.width - p * 2 - gap * 3) / total)
@@ -227,7 +237,7 @@ function B:updateAppearance(save,retrying)
     if SaveManagerAppearance.validate and SaveManagerAppearance.validate(save,snapshot,ids) then
         self.characterSummary=snapshot.summary
         if SaveManagerSummary then
-            if self.summaryIconSnapshot~=snapshot then
+            if self.summaryIconSnapshot~=snapshot or not self.cachedSummaryIcon then
                 self.summaryIconSnapshot=snapshot
                 self.cachedSummaryIcon=SaveManagerSummary.weaponTexture(snapshot.summary)
             end
@@ -350,10 +360,23 @@ function B:retryAppearance(save)
         if not ok or not ready then return end
     end
     self:updateAppearance(save,true)
+    self:loadFallback(save)
     self:layoutDetails()
 end
 
+function B:loadFallback(save)
+    if not self.modelAvailable and not self.hasAppearance and self.previewFolder~=save.folder then
+        self.preview=getTextureFromSaveDir("thumb.png",save.folder)
+        self.previewFolder=save.folder
+    end
+end
+
 function B:drawDetails(panel)
+    if self.modScreen and self.modScreen:isVisible() then
+        if self.avatar then self.avatar:setVisible(false) end
+        if self.previewCover then self.previewCover:setVisible(false) end
+        return
+    end
     ISPanelJoypad.prerender(panel)
     local save = self:selectedSave()
     if not save then
@@ -373,8 +396,9 @@ function B:drawDetails(panel)
         save.problem = M.problem(save, IsoWorld.getWorldVersion())
         save.checked = true
         -- Keep only the selected preview referenced by this screen.
-        self.preview = getTextureFromSaveDir("thumb.png", save.folder)
+        self.preview=nil;self.previewFolder=nil;self.detailRowsCache=nil
         self:updateAppearance(save)
+        self:loadFallback(save)
         if self.inventoryPanel then
             self.inventoryPanel.captureDisabled=not SaveManagerAppearanceStore.enabledForSave(save)
             self.inventoryPanel:setSnapshot(not save.problem and SaveManagerInventoryStore.read(save) or nil)
@@ -466,6 +490,9 @@ function B:manageMods()
     self.modBackdrop:setWidth(self.width); self.modBackdrop:setHeight(self.height)
     self.modBackdrop:setVisible(true)
     self.modScreen:open(self:selectedSave(), self.joyfocus)
+    if self.avatar then self.avatar:setVisible(false) end
+    if self.previewCover then self.previewCover:setVisible(false) end
+    if self.inventoryPanel then self.inventoryPanel:hoverName(nil) end
 end
 function B:onSavefileModsChanged(folder)
     self:setSaveGamesList()

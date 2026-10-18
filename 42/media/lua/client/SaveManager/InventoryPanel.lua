@@ -80,7 +80,7 @@ function P:prerender()
             if entry.equipped then self:drawRect(x+3,y+3,4,4,1,0.56,0.73,0.48) end
             if entry.count>1 then
                 local count=tostring(entry.count)
-                local cw=getTextManager():MeasureStringX(UIFont.Small,count)+6
+                local cw=SaveManagerUI.measure(UIFont.Small,count)+6
                 self:drawRect(x+w-cw,y+h-line,cw,line,0.9,0.025,0.035,0.03)
                 self:drawTextRight(count,x+w-3,y+h-line,0.9,0.93,0.86,1,UIFont.Small)
             end

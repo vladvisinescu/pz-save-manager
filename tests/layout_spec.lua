@@ -286,3 +286,15 @@ for _,size in ipairs({16,22}) do
     assert(b.inventoryPanel.height>=150)
 end
 print('Muted save summary and Deck inventory layout checks passed')
+
+-- Stable details do not rebuild/measure the summary every frame.
+local rowsBuilt=0
+local originalRows=SaveManagerSummary.rows
+SaveManagerSummary.rows=function(...) rowsBuilt=rowsBuilt+1;return originalRows(...) end
+b.detailRowsCache=nil
+for i=1,30 do b:drawDetails(b.infoPanel) end
+assert(rowsBuilt==1, 'Static summary layout should be prepared only once')
+fontSize=16;b:onResolutionChange();flush(b);b:drawDetails(b.infoPanel)
+assert(rowsBuilt>1, 'Font/size changes must rebuild the cached layout')
+SaveManagerSummary.rows=originalRows
+print('Static summary reuse and layout invalidation checks passed')

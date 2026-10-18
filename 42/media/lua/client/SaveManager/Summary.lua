@@ -60,25 +60,33 @@ function S.capture(player)
 end
 -- Resolve only the winner, once per selection. Display-name counters are
 -- native, so duplicate script names cannot be distinguished; keep ties stable.
+local weaponIcons,iconCount={},0
+function S.clearCache() weaponIcons={};iconCount=0 end
 function S.weaponTexture(summary)
     local name=summary and summary.weapons and summary.weapons[1]
     if not name then return nil end
     local ok,texture=pcall(function()
-        local items=getAllItems()
-        local match
-        for i=0,items:size()-1 do
-            local item=items:get(i)
-            if clean(item:getDisplayName())==name and not item:getObsolete() and
-                (not match or item:getFullName()<match:getFullName()) then match=item end
+        local path=weaponIcons[name]
+        if path==nil then
+            local items,match=getAllItems(),nil
+            for i=0,items:size()-1 do
+                local item=items:get(i)
+                if clean(item:getDisplayName())==name and not item:getObsolete() and
+                    (not match or item:getFullName()<match:getFullName()) then match=item end
+            end
+            local icon=match and match:getIcon()
+            local icons=match and match:getIconsForTexture()
+            if icons and not icons:isEmpty() then icon=icons:get(0) end
+            path=icon and 'Item_'..icon or false
+            if iconCount>=64 then weaponIcons={};iconCount=0 end
+            weaponIcons[name]=path;iconCount=iconCount+1
         end
-        if not match then return nil end
-        local icon=match:getIcon()
-        local icons=match:getIconsForTexture()
-        if icons and not icons:isEmpty() then icon=icons:get(0) end
-        return icon and getTexture('Item_'..icon) or nil
+        -- Cache the script lookup, not a failed asynchronous texture load.
+        return path and getTexture(path) or nil
     end)
     return ok and texture or nil
 end
+
 local paths={hours='media/ui/pvpicon_clock.png',kills='media/ui/Skull1.png'}
 -- Pack small inline tokens; keep whole tokens together when a large font or
 -- narrow panel needs another line. The favourite always has its own line.
@@ -91,7 +99,7 @@ function S.rows(summary,width,weaponTexture)
         if not texture and paths[kind] then
             local ok,value=pcall(getTexture,paths[kind]);texture=ok and value or nil
         end
-        return {text=text,texture=texture,w=math.min(width,getTextManager():MeasureStringX(UIFont.Small,text)+(texture and size+5 or 0))}
+        return {text=text,texture=texture,w=math.min(width,(SaveManagerUI and SaveManagerUI.measure(UIFont.Small,text) or getTextManager():MeasureStringX(UIFont.Small,text))+(texture and size+5 or 0))}
     end
     local tokens={}
     if S.valid(summary.hours,1000000000) then tokens[#tokens+1]=token(string.format('%.1f days',summary.hours/24),'hours') end
@@ -120,7 +128,7 @@ function S.draw(ui,row,x,y,width)
             x=x+size+5
         end
         local drawn=SaveManagerUI.clipped(ui,entry.text,x,y,math.max(0,edge-x),UIFont.Small,0.49,0.55,0.51)
-        x=x+getTextManager():MeasureStringX(UIFont.Small,drawn)+14
+        x=x+SaveManagerUI.measure(UIFont.Small,drawn)+14
     end
 end
 return S

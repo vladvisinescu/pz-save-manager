@@ -4,6 +4,10 @@ isDemo=function() return false end
 local keyHandler,modsHandler
 local cacheCleared=0
 SaveManagerAppearanceStore={clearCache=function() cacheCleared=cacheCleared+1 end}
+local inventoryCleared,summaryCleared,uiCleared=0,0,0
+SaveManagerInventoryStore={clearCache=function() inventoryCleared=inventoryCleared+1 end}
+SaveManagerSummary={clearCache=function() summaryCleared=summaryCleared+1 end}
+SaveManagerUI={clearCache=function() uiCleared=uiCleared+1 end}
 LoadGameScreen={OnKeyPressed=function() end}
 Events={
     OnKeyPressed={Remove=function() end,Add=function(fn) keyHandler=fn end},
@@ -75,6 +79,7 @@ assert(resized==1, 'Hidden browser must receive resolution changes')
 m.loadScreen=browser;m:onResolutionChange()
 assert(resized==2, 'Active browser must resize once')
 MainScreen.instance=m;modsHandler()
+assert(inventoryCleared==1 and summaryCleared==1 and uiCleared==1)
 assert(cacheCleared==1, "Mod changes must invalidate decoded appearances")
 assert(browser.detailSave==nil and save.checked==nil and save.mapsAvailable==nil)
 assert(save.problem==nil and save.unavailable==nil)

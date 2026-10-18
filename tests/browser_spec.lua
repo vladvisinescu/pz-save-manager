@@ -275,3 +275,35 @@ assert(not cover.visible and not preview.appearanceLoading and avatar.saveManage
 preview.modelAvailable=false;preview:updateAppearanceCover();assert(not cover.visible)
 assert(built.previewButton==nil and B.togglePreview==nil)
 print('Save Manager browser state checks passed')
+
+-- Occluded models must stop rendering, with no selection preparation behind
+-- the opaque mod-management screen. Closing it uses the normal refresh path.
+local covered=setmetatable({avatar=visible(true),previewCover=visible(true),modScreen=visible(true)}, {__index=B})
+covered.selectedSave=function() error('No selection work while covered') end
+covered:drawDetails({})
+assert(not covered.avatar.visible and not covered.previewCover.visible)
+local thumbnailLoads=0
+getTextureFromSaveDir=function(_,folder) thumbnailLoads=thumbnailLoads+1;return {folder=folder} end
+local lazy=setmetatable({modelAvailable=true,hasAppearance=false}, {__index=B})
+lazy:loadFallback({folder='Sandbox/Model'})
+assert(thumbnailLoads==0, 'A model-backed preview must not load its unused thumbnail')
+lazy.modelAvailable=false
+lazy:loadFallback({folder='Sandbox/Thumbnail'})
+lazy:loadFallback({folder='Sandbox/Thumbnail'})
+assert(thumbnailLoads==1 and lazy.preview.folder=='Sandbox/Thumbnail')
+print('Occluded rendering pause and fallback-only thumbnail checks passed')
+-- The normal close/cancel flow refreshes selection before showing the browser,
+-- so the paused native widget can be reused and made visible again.
+require=function() end
+ISPanelJoypad.derive=function() return {} end
+dofile('42/media/lua/client/SaveManager/ModScreen.lua')
+require=realRequire
+local refreshed=false
+local host={setSaveGamesList=function() refreshed=true end,setVisible=function(_,v) assert(v and refreshed) end}
+local editor=setmetatable({browser=host,search={unfocus=function() end},
+    setCapture=function() end,setVisible=function() end}, {__index=SaveManagerModScreen})
+editor:finish()
+assert(refreshed)
+loading=false;preview.modScreen=nil;preview:updateAppearance(save)
+assert(avatar.visible and preview.hasAppearance, 'The existing model must resume after a normal overlay close')
+print('Preview refresh and native widget resume after overlay close checks passed')

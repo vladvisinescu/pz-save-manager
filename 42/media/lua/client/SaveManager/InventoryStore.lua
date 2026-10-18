@@ -54,7 +54,22 @@ function S.decode(lines,folder,build)
     if not S.encode(s) then return nil end
     return s
 end
+-- Decoded summaries only; recheck identity and save policy on every hit.
+local cache,clock={},0
+function S.clearCache(folder)
+    if folder then cache[folder]=nil else cache={} end
+end
+local function remember(folder,snapshot)
+    clock=clock+1;cache[folder]={snapshot=snapshot,used=clock}
+    local total,oldest,age=0,nil,math.huge
+    for key,entry in pairs(cache) do
+        total=total+1
+        if entry.used<age then oldest,age=key,entry.used end
+    end
+    if total>4 then cache[oldest]=nil end
+end
 function S.write(folder,snapshot)
+    S.clearCache(folder)
     local path=S.path(folder)
     local lines=snapshot and S.encode(snapshot) or {"UNAVAILABLE"}
     if not path or not lines then return false end
@@ -68,9 +83,16 @@ function S.write(folder,snapshot)
     return ok and closed or false
 end
 function S.read(save)
-    if not SaveManagerAppearanceStore.enabledForSave(save) then return nil end
+    if not SaveManagerAppearanceStore.enabledForSave(save) then S.clearCache(save and save.folder);return nil end
     local path=save and S.path(save.folder)
     if not path then return nil end
+    local entry=cache[save.folder]
+    if entry and entry.snapshot.build==getCore():getVersion() and entry.snapshot.saveDate==save.metadataDate and
+        I.validIdentity(save,entry.snapshot) then
+        clock=clock+1;entry.used=clock
+        return entry.snapshot
+    end
+    cache[save.folder]=nil
     local reader
     local ok,result=pcall(function()
         reader=getFileReader(path,false)
@@ -88,7 +110,8 @@ function S.read(save)
         return s
     end)
     local closed=not reader or pcall(function() reader:close() end)
-    return ok and closed and result or nil
+    if ok and closed and result then remember(save.folder,result);return result end
+    return nil
 end
 local function currentFolder()
     if isClient() or isServer() then return nil end
