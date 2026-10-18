@@ -41,6 +41,21 @@ local function item(kind,fullType,name)
 end
 local rifle=item('weapon','MarzGuns.M16A1','M16A1');rifle.twoHand=true;rifle.equipped=true
 local pistol=item('weapon','MarzGuns.M1911','M1911')
+-- Actual B42 HandWeapons whose ordinary use should not fill the weapon grid.
+for _,name in ipairs({'Pen','BluePen','GreenPen','RedPen','PenMultiColor','PenFancy','PenSpiffo',
+    'Pencil','PencilSpiffo','CompassGeometry','LetterOpener','Fork','Fork_Bone','ForkForged','Fork_Gold',
+    'Spoon_Silver','SpoonForged','ButterKnife','ButterKnife_Gold','BreadKnife','DullBoneKnife',
+    'CarvingFork2','TinOpener_Old','Scissors','ScissorsForged','Scalpel','Revolver_CapGun','Rifle_CapGun',
+    'FishingRod','FishingRodBreak','CraftedFishingRod','Drumstick','Flute','BadmintonRacket','Gavel'}) do
+    assert(I.category(item('weapon','Base.'..name))==nil,name..' should be omitted from carried weapons')
+end
+-- Avoid category/substring/damage filters: useful and crafted weapons stay.
+for _,name in ipairs({'Axe','Crowbar','Hammer','Screwdriver','KitchenKnife','KnifeParing','KnifePocket',
+    'HuntingKnife','MeatCleaver','Pan','GardenFork','HandFork','BaseballBat','PipeBomb','Molotov',
+    'KnifeShiv','GlassShiv','Toothbrush_Shiv','Spear_Plunger','SpearFork','SpearSpoon','PenSpear'}) do
+    assert(I.category(item('weapon','Base.'..name))==1,name..' should remain a carried weapon')
+end
+assert(I.category(item('weapon','Mod.Pen','Pen'))==1,'A modded weapon must not be matched by name or type suffix')
 local vest=item('clothing','Base.Vest','Bulletproof vest');vest.class='Clothing';vest.bullet=30;vest.equipped=true
 local helmet=item('clothing','Base.Helmet','Helmet');helmet.category='ProtectiveGear'
 local shirt=item('clothing','Base.Shirt');shirt.class='Clothing'
@@ -75,6 +90,25 @@ local byType={};for _,e in ipairs(capture.entries) do byType[e.fullType]=e end
 assert(byType['Base.Apple'].count==2 and byType['Base.WaterBottle'].h==2)
 assert(byType['Base.Helmet'].group==2 and not byType['Base.Shirt'] and not byType['Base.Screwdriver'])
 assert(capture.entries[1].w==4 and capture.entries[1].h==2)
+-- Exclusions apply before stack limits, including nested bags, without making
+-- an intentionally filtered capture partial. Held incidental items still win.
+local savedRoot=root
+local pen=item('weapon','Base.Pen','Pen')
+local capGun=item('weapon','Base.Revolver_CapGun','Cap gun')
+local stationery={}
+for n=1,300 do stationery[n]=item('weapon','Base.Pencil','Pencil '..n) end
+local pencilBag=item('bag','Base.PencilBag');pencilBag.inventory=container(stationery)
+root=container({pen,capGun,pencilBag,rifle})
+local filtered=I.capture(player,folder)
+assert(#filtered.entries==1 and filtered.entries[1].fullType==rifle.fullType and not filtered.truncated)
+player.getPrimaryHandItem=function() return pen end
+player.getSecondaryHandItem=function() return capGun end
+filtered=I.capture(player,folder)
+assert(#filtered.entries==3 and filtered.entries[1].group==0 and filtered.entries[2].group==0 and not filtered.truncated)
+local handCounts={}
+for _,entry in ipairs(filtered.entries) do handCounts[entry.fullType]=entry.count end
+assert(handCounts[pen.fullType]==1 and handCounts[capGun.fullType]==1)
+root=savedRoot
 -- Held tools bypass category filtering; a two-handed weapon appears once.
 player.getPrimaryHandItem=function() return tool end
 player.getSecondaryHandItem=function() return rifle end
@@ -206,6 +240,18 @@ local emptyTiles,emptySections,emptyHeight=I.layout({},6,36,16)
 assert(#emptyTiles==0 and #emptySections==0 and emptyHeight==0)
 local heldTiles,heldSections=I.layout({{group=0,w=1,h=1,count=1}},6,36,16)
 assert(#heldTiles==1 and #heldSections==1 and heldSections[1].title=='In hands')
+-- Older captures take the same policy immediately, preserving stored entries,
+-- visible counts, held items and empty-section behavior without item factories.
+local oldCapture=copy(capture)
+local oldPen={fullType='Base.Pen',name='Renamed pen',icon='Item_Pen',group=1,count=8,w=2,h=1,equipped=true}
+local heldPen=copy(oldPen);heldPen.group=0;heldPen.count=1
+oldCapture.entries={oldPen,heldPen,capture.entries[1]}
+local oldDecoded=assert(S.decode(assert(S.encode(oldCapture)),folder,build))
+local oldTiles,oldSections=I.layout(oldDecoded.entries,6,36,16)
+assert(#oldTiles==2 and #oldSections==2 and oldSections[1].group==0 and oldSections[1].count==1)
+assert(oldSections[2].group==1 and oldSections[2].count==1 and #oldDecoded.entries==3)
+oldTiles,oldSections,emptyHeight=I.layout({oldPen},6,36,16)
+assert(#oldTiles==0 and #oldSections==0 and emptyHeight==0)
 -- Exercise the actual panel with simulated native drawing and focus calls.
 require=function() end
 ISPanelJoypad={derive=function() return {} end,prerender=function() end,onGainJoypadFocus=function() end}
@@ -216,6 +262,12 @@ UIFont={Small=1}
 getTextManager=function() return {getFontHeight=function() return 16 end,MeasureStringX=function(_,_,s) return #s*8 end} end
 getTexture=function() return nil end
 local panel=setmetatable({width=265,height=200,offset=0,selected=0,textures={}}, {__index=P})
+local filteredIconCalls={}
+getTexture=function(path) filteredIconCalls[#filteredIconCalls+1]=path end
+panel:setSnapshot({entries={oldPen,heldPen}})
+panel:refreshLayout();panel:selectItem(9)
+assert(#filteredIconCalls==1 and filteredIconCalls[1]==heldPen.icon and panel.textures[oldPen]==nil)
+assert(#panel.tiles==1 and panel.selected==1 and panel.tiles[1].entry==heldPen)
 local migrated={icon='/old/Steam/mods/Guns/42/media/textures/item_AK74.png'}
 local iconCalls={}
 local rifleTexture={}

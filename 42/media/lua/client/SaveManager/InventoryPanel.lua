@@ -16,11 +16,13 @@ function P:setSnapshot(snapshot)
     self:hoverName(nil);self.hoverActive=false
     self.snapshot=snapshot;self.offset=0;self.selected=0;self.textures={};self.layoutWidth=nil
     for _,entry in ipairs(snapshot and snapshot.entries or {}) do
-        -- Normalize older captures too; no need to replay a migrated save.
-        local path=I.iconPath(entry.icon)
-        local ok,texture=pcall(getTexture,path)
-        if (not ok or not texture) and path~=entry.icon then ok,texture=pcall(getTexture,entry.icon) end
-        self.textures[entry]=ok and texture or false
+        if I.isPreviewEntry(entry) then
+            -- Normalize older captures too; no need to replay a migrated save.
+            local path=I.iconPath(entry.icon)
+            local ok,texture=pcall(getTexture,path)
+            if (not ok or not texture) and path~=entry.icon then ok,texture=pcall(getTexture,entry.icon) end
+            self.textures[entry]=ok and texture or false
+        end
     end
 end
 function P:refreshLayout()

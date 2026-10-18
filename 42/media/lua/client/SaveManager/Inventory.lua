@@ -4,6 +4,28 @@ local I=SaveManagerInventory
 I.groups={[0]="In hands","Weapons","Protective gear","Food and water"}
 I.order={0,1,2,3}
 I.maxEntries=256
+-- Build 42 also makes stationery, cutlery and similar incidental objects
+-- HandWeapons. Use exact vanilla IDs: category/damage/name filters would hide
+-- useful tools, crafted weapons, explosives or unrelated modded items.
+local incidentalWeapons={}
+for _,name in ipairs({
+    "BluePen","GreenPen","Pen","PenFancy","PenMultiColor","PenSpiffo","Pencil","PencilSpiffo","RedPen",
+    "CompassGeometry","LetterOpener",
+    "Fork","Fork_Bone","Fork_Gold","Fork_Silver","ForkForged",
+    "Spoon","Spoon_Bone","Spoon_Gold","Spoon_Silver","SpoonForged",
+    "ButterKnife","ButterKnife_Gold","ButterKnife_Silver","BreadKnife","DullBoneKnife","CarvingFork2","TinOpener_Old",
+    "Scissors","ScissorsForged","Scalpel",
+    "Revolver_CapGun","Rifle_CapGun",
+    "FishingRod","FishingRodBreak","CraftedFishingRod",
+    "Drumstick","Flute","BadmintonRacket","Gavel",
+}) do incidentalWeapons["Base."..name]=true end
+
+-- Reapply the display policy to old snapshots without rewriting their files.
+-- Group 0 is deliberately exempt: anything actually in hand stays visible.
+function I.isPreviewEntry(entry)
+    return entry.group~=1 or not incidentalWeapons[entry.fullType]
+end
+
 local function clean(value,max)
     return tostring(value or ""):gsub("[%z\r\n]"," "):sub(1,max or 512)
 end
@@ -16,7 +38,10 @@ function I.iconPath(value)
 end
 
 function I.category(item)
-    if item:IsWeapon() then return 1 end
+    if item:IsWeapon() then
+        if not incidentalWeapons[item:getFullType()] then return 1 end
+        return nil
+    end
     local category=item:getDisplayCategory()
     if category=="ProtectiveGear" or category=="Armor" or category=="Armour" then return 2 end
     if instanceof(item,"Clothing") then
@@ -118,7 +143,7 @@ function I.layout(entries,columns,cell,line)
         y=y+line+6
         local occupied,rows={},0
         for _,entry in ipairs(entries or {}) do
-            if entry.group==group then
+            if entry.group==group and I.isPreviewEntry(entry) then
                 local w,h=math.min(columns,entry.w),entry.h
                 local row,col=0,0
                 local function fits(x,z)
