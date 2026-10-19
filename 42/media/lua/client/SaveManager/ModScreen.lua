@@ -138,7 +138,7 @@ function P:refresh(keepRows)
         -- New dependency changes must also appear during review. Keep existing
         -- rows in place, including reverted changes, so toggling never jumps.
         if self.filter==4 then
-            for _,row in ipairs(self.session:rows(self.search:getText(),4)) do
+            for _,row in ipairs(self.session:rows(self.search:getInternalText(),4)) do
                 if not visible[row.id] then self.list:addItem(row.id,row) end
             end
         end
@@ -149,7 +149,7 @@ function P:refresh(keepRows)
     local index=self.list.selected
     self.list:clear()
     local keep
-    for _,row in ipairs(self.session:rows(self.search:getText(),self.filter)) do
+    for _,row in ipairs(self.session:rows(self.search:getInternalText(),self.filter)) do
         self.list:addItem(row.id,row)
         if id==row.id then keep=#self.list.items end
     end
@@ -177,6 +177,15 @@ end
 function P:prerender()
     ISPanelJoypad.prerender(self)
     text(self,"MODS FOR "..(self.save and self.save.saveName or ""),20,16,self.width-100,UIFont.Large)
+    local selected=self.session and self.list.items[self.list.selected]
+    local row=selected and selected.item
+    self.toggleButton:setVisible(row~=nil)
+    self.workshopButton:setVisible(row~=nil)
+    if not row then
+        self.imageID=nil;self.image=nil
+        self.toggleButton:setEnable(false)
+        self.workshopButton:setEnable(false)
+    end
     if not self.session then
         text(self,self.error or "Could not open this save's mods",20,self.height-92,self.width-40,UIFont.Small)
         return
@@ -184,8 +193,6 @@ function P:prerender()
     local added,removed=self.session:changes()
     local note=self.filter==4 and "Includes dependency changes" or "Changes apply only to this save"
     text(self,self.error or ("Pending: "..added.." to enable / "..removed.." to disable   |   "..note),20,self.height-92,self.width-40,UIFont.Small)
-    local selected=self.list.items[self.list.selected]
-    local row=selected and selected.item
     self.toggleButton:setEnable(row~=nil and (row.active or (row.available and not row.data.isIncompatible)))
     self.applyButton:setEnable(added+removed>0)
     self.reviewButton:setEnable(added+removed>0)

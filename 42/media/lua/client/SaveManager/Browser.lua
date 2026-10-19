@@ -319,7 +319,7 @@ function B:rebuild()
     local folder = self.keepFolder or (old and old.folder)
     self.keepFolder = nil
     self.listbox:clear()
-    for _, save in ipairs(M.filter(self.saves, self.searchEntry:getText(), self.sortBox.selected)) do
+    for _, save in ipairs(M.filter(self.saves, self.searchEntry:getInternalText(), self.sortBox.selected)) do
         self.listbox:addItem(save.folder, save)
         if save.folder == folder then self.listbox.selected = #self.listbox.items end
     end

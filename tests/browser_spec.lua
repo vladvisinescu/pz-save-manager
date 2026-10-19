@@ -32,7 +32,9 @@ end
 local b=setmetatable({listbox=list()}, {__index=B})
 b.sortBox={selected=1}
 local query=''
-b.searchEntry={getText=function() return query end,isFocused=function() return false end}
+-- During native text-change callbacks getText() can still hold the old value.
+b.searchEntry={getText=function() return '' end,getInternalText=function() return query end,
+    isFocused=function() return false end}
 b.searchEntry.unfocus=function() end
 b.setVisible=function(self,value) self.visible=value end
 local disk={

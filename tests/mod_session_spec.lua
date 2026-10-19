@@ -127,7 +127,7 @@ function list:clear() self.items={};self.selected=1 end
 function list:addItem(id,row) self.items[#self.items+1]={text=id,item=row} end
 function list:ensureVisible() end
 local query=''
-local editor=setmetatable({list=list,filter=1,search={getText=function() return query end},filterButton={}}, {__index=SaveManagerModScreen})
+local editor=setmetatable({list=list,filter=1,search={getText=function() return '' end,getInternalText=function() return query end},filterButton={}}, {__index=SaveManagerModScreen})
 local model={mods={
     alpha={name='Zulu',isAvailable=true,modInfo={id='alpha'}},
     beta={name='Alpha',isAvailable=true,modInfo={id='beta'}},
@@ -204,4 +204,34 @@ assert(added==0 and removed==1, 'Native model callbacks must invalidate cached c
 editable.working:setModActive('alpha',true);editor:updateView()
 added,removed=editable:changes()
 assert(added==0 and removed==0, 'Reverting native model changes must restore zero counts')
+-- An empty selection must not retain the previous mod's actions or poster.
+ISPanelJoypad.prerender=function() end
+SaveManagerUI.clipped=function() end
+require=function() end
+dofile('42/media/lua/client/SaveManager/ModScreen.lua')
+require=realRequire
+setmetatable(editor,{__index=SaveManagerModScreen})
+local function button()
+    return {setVisible=function(self,value) self.visible=value end,
+        setEnable=function(self,value) self.enabled=value end,
+        setTitle=function() end,setTooltip=function() end}
+end
+editor.toggleButton=button();editor.workshopButton=button()
+editor.applyButton=button();editor.reviewButton=button()
+isSteamOverlayEnabled=function() return false end
+UIFont={Large=1,Small=2}
+editor.width=1080;editor.height=680
+for _,mod in pairs(model.mods) do mod.modInfo.getWorkshopID=function() return nil end end
+editor.filter=2;query='';editor:refresh()
+editor:prerender()
+assert(editor.toggleButton.visible and editor.workshopButton.visible)
+editor.imageID='old';editor.image={}
+query='no matching mod';editor:refresh();editor:prerender()
+assert(not editor.toggleButton.visible and not editor.workshopButton.visible)
+assert(not editor.toggleButton.enabled and not editor.workshopButton.enabled)
+assert(editor.imageID==nil and editor.image==nil)
+query='';editor:refresh();editor:prerender()
+assert(editor.toggleButton.visible and editor.workshopButton.visible, 'Selecting a mod again must restore its actions')
+editor.session=nil;editor:prerender()
+assert(not editor.toggleButton.visible and not editor.workshopButton.visible)
 print('Save-specific mod draft/apply checks passed')
