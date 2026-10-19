@@ -1,6 +1,7 @@
 -- Read only the live primary survivor during normal save capture.
 SaveManagerSummary={}
 local S=SaveManagerSummary
+local resolveWeaponIcon
 local areas={TownZone='Urban area',Forest='Forest',DeepForest='Deep forest',Farm='Farm',FarmLand='Farmland',TrailerPark='Trailer park',Vegitation='Countryside'}
 local function clean(value)
     if type(value)~='string' then return '' end
@@ -56,33 +57,41 @@ function S.capture(player)
         local label=name~='' and name or area
         summary.location=(label~='' and label..' · ' or '')..string.format('%d, %d',x,y)
     end)
+    if type(getAllItems)=='function' then
+        local ok,path=pcall(resolveWeaponIcon,summary.weapons[1])
+        if ok then summary.weaponIcon=path or '' end
+    end
     return summary
 end
--- Resolve only the winner, once per selection. Display-name counters are
--- native, so duplicate script names cannot be distinguished; keep ties stable.
+-- Resolve at capture time for new previews. Legacy captures retain the
+-- bounded, invalidated lookup fallback and retry asynchronous texture loads.
 local weaponIcons,iconCount={},0
 function S.clearCache() weaponIcons={};iconCount=0 end
-function S.weaponTexture(summary)
-    local name=summary and summary.weapons and summary.weapons[1]
+resolveWeaponIcon=function(name)
     if not name then return nil end
-    local ok,texture=pcall(function()
-        local path=weaponIcons[name]
-        if path==nil then
-            local items,match=getAllItems(),nil
-            for i=0,items:size()-1 do
-                local item=items:get(i)
-                if clean(item:getDisplayName())==name and not item:getObsolete() and
-                    (not match or item:getFullName()<match:getFullName()) then match=item end
-            end
-            local icon=match and match:getIcon()
-            local icons=match and match:getIconsForTexture()
-            if icons and not icons:isEmpty() then icon=icons:get(0) end
-            path=icon and 'Item_'..icon or false
-            if iconCount>=64 then weaponIcons={};iconCount=0 end
-            weaponIcons[name]=path;iconCount=iconCount+1
+    local path=weaponIcons[name]
+    if path==nil then
+        local items,match=getAllItems(),nil
+        for i=0,items:size()-1 do
+            local item=items:get(i)
+            if clean(item:getDisplayName())==name and not item:getObsolete() and
+                (not match or item:getFullName()<match:getFullName()) then match=item end
         end
-        -- Cache the script lookup, not a failed asynchronous texture load.
-        return path and getTexture(path) or nil
+        local icon=match and match:getIcon()
+        local icons=match and match:getIconsForTexture()
+        if icons and not icons:isEmpty() then icon=icons:get(0) end
+        path=icon and 'Item_'..icon or false
+        if iconCount>=64 then weaponIcons={};iconCount=0 end
+        weaponIcons[name]=path;iconCount=iconCount+1
+    end
+    return path or nil
+end
+function S.weaponTexture(summary)
+    if not summary or not summary.weapons or not summary.weapons[1] then return nil end
+    local ok,texture=pcall(function()
+        local path=summary.weaponIcon
+        if path==nil then path=resolveWeaponIcon(summary.weapons[1]) end
+        return path and path~='' and getTexture(path) or nil
     end)
     return ok and texture or nil
 end

@@ -74,3 +74,18 @@ local missing={weapons={'Missing weapon'}}
 assert(not S.weaponTexture(missing) and not S.weaponTexture(missing) and scans==2)
 S.clearCache();assert(S.weaponTexture(summary)==texture and scans==3)
 print('Weapon lookup reuse and mod-change invalidation checks passed')
+
+-- New captures resolve icon hints during saving, never during menu selection.
+player.getModData=function() return {['Fav:GunsOfMarz AK-74']=37} end
+S.clearCache()
+local stored=S.capture(player)
+assert(stored.weaponIcon=='Item_MarzAK74')
+local before=scans
+for n=1,500 do assert(S.weaponTexture(stored)==texture) end
+assert(scans==before,'Captured icon hints must avoid script scans when browsing')
+getTexture=function() return nil end
+assert(not S.weaponTexture(stored) and scans==before,'Unavailable textures must not trigger a script scan')
+getTexture=function() return texture end
+assert(S.weaponTexture(stored)==texture,'Asynchronous texture loads must remain retryable')
+assert(not S.weaponTexture({weapons={'Missing'},weaponIcon=''}) and scans==before)
+print('Captured favourite icon hints avoid menu script scans')

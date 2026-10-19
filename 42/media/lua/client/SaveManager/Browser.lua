@@ -531,7 +531,10 @@ function B:onOptionMouseDown(button, x, y)
         self:clickPlay()
     elseif button.internal == "DELETE" then
         -- Bind confirmation to this folder even if the selection later changes.
-        self.modal = ISModalDialog:new(0, 0, 300, 140, getText("UI_worldscreen_deletesave"), true,
+        local deleteName=tostring(M.characterName(save)):gsub("[%z\r\n]", " ") .. "\n"
+            .. tostring(save.saveName or save.folder):gsub("[%z\r\n]", " ")
+        self.modal = ISModalDialog:new(0, 0, 420, 180, getText("UI_worldscreen_deletesave") .. "\n\n"
+                .. deleteName, true,
             self, B.onDeleteModalClick, nil, save.folder)
         self.modal:initialise()
         self.modal:setX(math.floor((getCore():getScreenWidth() - self.modal.width) / 2))

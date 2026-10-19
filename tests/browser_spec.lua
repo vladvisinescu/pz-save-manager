@@ -88,14 +88,14 @@ getText=function(key) return key end
 getCore=function() return {getScreenWidth=function() return 1280 end,getScreenHeight=function() return 800 end} end
 ISModalDialog={new=function(_,x,y,w,h,text,yesno,target,callback,player,folder)
     local modal=visible(true)
-    modal.width=w;modal.height=h;modal.onclick=callback;modal.param1=folder
+    modal.text=text;modal.width=w;modal.height=h;modal.onclick=callback;modal.param1=folder
     modal.initialise=function() end;modal.addToUIManager=function() end
     modal.setCapture=function() end;modal.setX=function() end;modal.setY=function() end
     return modal
 end}
 b:onOptionMouseDown({internal='DELETE'})
 local modal=b.modal
-assert(modal.param1=='Sandbox/B')
+assert(modal.param1=='Sandbox/B' and modal.text:find(b:selectedSave().saveName or 'Sandbox/B',1,true), 'Delete confirmation must name its bound save')
 b.listbox.selected=1
 MainScreen={instance={loadOption=visible(true),latestSaveOption=visible(true)}}
 local deleted

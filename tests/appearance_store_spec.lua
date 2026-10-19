@@ -151,6 +151,15 @@ assert(newer[1]=='SMAPPEARANCE2' and lines[1]=='SMAPPEARANCE1')
 local decoded=assert(S.decode(newer,folder,build))
 assert(decoded.summary.weapons[3]==richer.summary.weapons[3] and decoded.summary.hours==54.75)
 assert(not S.decode(lines,folder,build).summary)
+richer.summary.weaponIcon='Item_MarzAK74'
+local withIcon=assert(S.encode(richer))
+assert(withIcon[1]=='SMAPPEARANCE3' and S.decode(withIcon,folder,build).summary.weaponIcon=='Item_MarzAK74')
+richer.summary.weaponIcon=''
+assert(S.decode(assert(S.encode(richer)),folder,build).summary.weaponIcon=='')
+for _,badIcon in ipairs({'bad\npath',string.rep('x',513),false}) do
+    richer.summary.weaponIcon=badIcon;assert(not S.encode(richer))
+end
+richer.summary.weaponIcon=nil
 for _,value in ipairs({-1,1000000000.1,math.huge,0/0}) do
     richer.summary.hours=value;assert(not S.encode(richer))
 end

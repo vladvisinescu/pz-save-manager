@@ -4,6 +4,7 @@ SaveManagerAppearanceStore = {}
 local S,P = SaveManagerAppearanceStore,SaveManagerAppearance
 local HEADER = "SMAPPEARANCE1"
 local SUMMARY_HEADER = "SMAPPEARANCE2"
+local ICON_HEADER = "SMAPPEARANCE3"
 
 -- Only a generated filename reaches the native Lua-cache writer. The complete
 -- folder is also checked inside the file, so a hash collision cannot cross saves.
@@ -55,7 +56,9 @@ function S.encode(snapshot)
         end
         if entries~=#summary.weapons then return nil end
     end
-    local lines={summary and SUMMARY_HEADER or HEADER,snapshot.folder,snapshot.forename,snapshot.surname,
+    local hasIcon=summary and summary.weaponIcon~=nil
+    if hasIcon and (not line(summary.weaponIcon) or #summary.weaponIcon>512) then return nil end
+    local lines={hasIcon and ICON_HEADER or summary and SUMMARY_HEADER or HEADER,snapshot.folder,snapshot.forename,snapshot.surname,
         tostring(snapshot.female),snapshot.human,tostring(#snapshot.clothing),
         tostring(#snapshot.mods),snapshot.build,snapshot.capturedAt,snapshot.saveDate}
     if #lines~=11 then return nil end
@@ -66,6 +69,7 @@ function S.encode(snapshot)
         lines[#lines+1]=summary.hours~=nil and tostring(summary.hours) or ""
         lines[#lines+1]=summary.kills~=nil and tostring(summary.kills) or ""
         for i=1,3 do lines[#lines+1]=summary.weapons and summary.weapons[i] or "" end
+        if hasIcon then lines[#lines+1]=summary.weaponIcon end
     end
     local total=0
     for _,value in ipairs(lines) do
@@ -77,17 +81,18 @@ function S.encode(snapshot)
 end
 
 function S.decode(lines,folder,build)
-    if type(lines)~="table" or #lines<11 or #lines>337 then return nil end
+    if type(lines)~="table" or #lines<11 or #lines>338 then return nil end
     local total=0
     for _,value in ipairs(lines) do
         if not line(value) then return nil end
         total=total+#value
     end
-    if total>65536 or (lines[1]~=HEADER and lines[1]~=SUMMARY_HEADER) or lines[2]~=folder or lines[9]~=build or
+    if total>65536 or (lines[1]~=HEADER and lines[1]~=SUMMARY_HEADER and lines[1]~=ICON_HEADER) or lines[2]~=folder or lines[9]~=build or
         (lines[5]~="true" and lines[5]~="false") then return nil end
     local clothes,mods=count(lines[7],64),count(lines[8],256)
-    local hasSummary=lines[1]==SUMMARY_HEADER
-    if not clothes or not mods or #lines~=11+clothes+mods+(hasSummary and 6 or 0) then return nil end
+    local hasIcon=lines[1]==ICON_HEADER
+    local hasSummary=lines[1]==SUMMARY_HEADER or hasIcon
+    if not clothes or not mods or #lines~=11+clothes+mods+(hasSummary and 6 or 0)+(hasIcon and 1 or 0) then return nil end
     local snapshot={version=1,folder=folder,forename=lines[3],surname=lines[4],
         female=lines[5]=="true",human=lines[6],clothing={},mods={},build=lines[9],
         capturedAt=lines[10],saveDate=lines[11]}
@@ -105,6 +110,7 @@ function S.decode(lines,folder,build)
                 snapshot.summary.weapons[i]=name
             end
         end
+        if hasIcon then snapshot.summary.weaponIcon=lines[at+7] end
         if not S.encode(snapshot) then return nil end
     end
     return snapshot
@@ -174,7 +180,7 @@ function S.read(save)
         reader=getFileReader(path,false)
         if not reader then return nil end
         local lines,total={},0
-        for i=1,338 do
+        for i=1,339 do
             local value=reader:readLine()
             if not value then break end
             if not line(value) then return nil end
