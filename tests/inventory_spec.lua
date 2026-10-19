@@ -135,6 +135,30 @@ local bad=item('weapon','Mod.Bad');bad.getName=function() error('broken mod item
 root=container({bad,food})
 local partial=I.capture(player,folder)
 assert(partial.truncated and #partial.entries==1, 'A failing mod item must not discard remaining items')
+-- Unsupported IDs must be omitted individually before strict cache encoding.
+-- Valid entries on either side survive, including nested contents of a held bag.
+for _,badType in ipairs({'Mod.Odd+Food','Mod.Odd Food','Mod.Bad/Path','Mod.Bad;type=Other.Item',
+    'Mod.Bad.Item','Mod.Bad\\Path','Mod.Bad\nName','Mod.'..string.rep('x',510),''}) do
+    local odd=item('food',badType)
+    root=container({food,odd,water})
+    local mixed=I.capture(player,folder)
+    assert(mixed.truncated and #mixed.entries==2,'Unsupported ID must only omit its own entry: '..badType)
+    mixed.build=build;mixed.saveDate=date;mixed.capturedAt='1792250000'
+    local decoded=assert(S.decode(assert(S.encode(mixed)),folder,build))
+    assert(decoded.truncated and #decoded.entries==2)
+end
+local oddBag=item('bag','Mod.Odd+Bag');oddBag.inventory=container({food})
+root=container({oddBag})
+player.getPrimaryHandItem=function() return oddBag end
+partial=I.capture(player,folder)
+assert(partial.truncated and #partial.entries==1 and partial.entries[1].fullType=='Base.Apple',
+    'Skipping an unsupported held bag must still capture its valid contents')
+player.getPrimaryHandItem=function() return nil end
+root=container({item('food','Mod.Odd+Food')})
+partial=I.capture(player,folder)
+partial.build=build;partial.saveDate=date;partial.capturedAt='1792250000'
+assert(partial.truncated and #assert(S.decode(assert(S.encode(partial)),folder,build)).entries==0,
+    'An all-unsupported capture must remain a valid empty partial snapshot')
 local large={}
 for n=1,300 do large[n]=item('food','Mod.Food'..n) end
 root=container(large);partial=I.capture(player,folder)
@@ -220,6 +244,12 @@ getSaveInfo=function() return {lastPlayed=date,players=save.players} end
 getTimestamp=function() return 1792250000 end
 callbacks.start();assert(not S.read(save))
 callbacks.save();assert(S.read(save))
+local healthyRoot=root
+root=container({food,item('food','Mod.Odd+Food'),water})
+callbacks.save()
+local mixedSaved=assert(S.read(save),'One unsupported ID must not discard the saved inventory')
+assert(mixedSaved.truncated and #mixedSaved.entries==2)
+root=healthyRoot
 multiplayer=true;callbacks.start();assert(S.read(save));multiplayer=false
 player.isDead=function() return true end;callbacks.save();assert(not S.read(save));player.isDead=function() return false end
 callbacks.save();assert(S.read(save))

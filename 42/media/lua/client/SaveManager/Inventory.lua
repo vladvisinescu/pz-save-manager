@@ -56,6 +56,12 @@ function I.category(item)
     if item:isWaterSource() and item:getCurrentUses()>0 then return 3 end
 end
 
+-- Use the cache format's ID rules before collecting an entry. Never rewrite
+-- an unsupported script ID into a different item or lose the whole snapshot.
+function I.validFullType(value)
+    return type(value)=="string" and #value<=512 and value:match("^[%w_%-]+%.[%w_%-]+$")~=nil
+end
+
 function I.capture(player,folder)
     if not player or player:isDead() then return nil end
     local desc=player:getDescriptor()
@@ -80,7 +86,8 @@ function I.capture(player,folder)
                 local ok=pcall(function()
                     local group=held[item] and 0 or I.category(item)
                     if not group then return end
-                    local fullType=clean(item:getFullType())
+                    local fullType=item:getFullType()
+                    if not I.validFullType(fullType) then snapshot.truncated=true;return end
                     local name=clean(item:getName())
                     local texture=item:getTexture()
                     local icon=texture and clean(I.iconPath(texture:getName())) or ""
