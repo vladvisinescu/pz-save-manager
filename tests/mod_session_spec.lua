@@ -3,23 +3,27 @@ require=function() end
 ModSelector={Model={}}
 dofile('42/media/lua/client/SaveManager/ModSession.lua')
 require=realRequire
-local function active(values)
-    local o={ids=values or {}}
+local function active(values, maps)
+    local o={ids=values or {},maps=maps or {}}
     function o:isModActive(id) for _,v in ipairs(self.ids) do if v==id then return true end end return false end
     function o:getMods() return {size=function() return #self.ids end,get=function(_,i) return self.ids[i+1] end} end
-    function o:copyFrom(other) self.ids={};for _,id in ipairs(other.ids) do self.ids[#self.ids+1]=id end end
+    function o:copyFrom(other)
+        self.ids={};for _,id in ipairs(other.ids) do self.ids[#self.ids+1]=id end
+        self.maps={};for _,map in ipairs(other.maps) do self.maps[#self.maps+1]=map end
+    end
     function o:setModActive(id,enabled)
         for i=#self.ids,1,-1 do if self.ids[i]==id then table.remove(self.ids,i) end end
         if enabled then self.ids[#self.ids+1]=id end
     end
-    function o:checkMissingMaps() end
+    -- Native cleanup clears the priority list when no conflicts remain.
+    function o:checkMissingMaps() self.maps={} end
     return o
 end
-local current=active({'global'})
+local current=active({'global'},{'GlobalPriority'})
 local snapshot=active()
 ActiveMods={getById=function(id) return id=='currentGame' and current or snapshot end}
 local S=SaveManagerModSession
-local session=setmetatable({folder='Sandbox/Test',working=active({'present','missing'}),original=active({'present','missing'}),model={mods={present={name='Present',isAvailable=true,isIncompatible=false}},refreshMods=function() end}}, {__index=S})
+local session=setmetatable({folder='Sandbox/Test',working=active({'present','missing'},{'TemporarilyMissingMap','PresentMap'}),original=active({'present','missing'},{'TemporarilyMissingMap','PresentMap'}),model={mods={present={name='Present',isAvailable=true,isIncompatible=false}},refreshMods=function() end}}, {__index=S})
 local rows=session:rows('',1)
 assert(#rows==2 and rows[1].id=='missing')
 assert(#session:rows('[',2)==0)
@@ -35,9 +39,14 @@ local calls=0
 manipulateSavefile=function(folder,action)
     calls=calls+1;assert(folder=='Sandbox/Test' and action=='WriteModsDotTxt')
     assert(current:isModActive('present') and not current:isModActive('global'))
+    assert(table.concat(current.maps,',')=='TemporarilyMissingMap,PresentMap',
+        'Applying unrelated mod changes must write the saved map priorities unchanged')
 end
 assert(session:apply())
 assert(calls==1 and current:isModActive('global') and not current:isModActive('present'))
+assert(table.concat(current.maps,',')=='GlobalPriority', 'Successful Apply must restore the global map order')
+assert(table.concat(session.working.maps,',')=='TemporarilyMissingMap,PresentMap',
+    'Apply must not mutate the draft map order')
 manipulateSavefile=function() error('simulated failure') end
 assert(not session:apply())
 assert(current:isModActive('global'), 'Current mods must be restored on failure')
@@ -45,11 +54,9 @@ manipulateSavefile=function() return false end
 local ok,err=session:apply()
 assert(not ok and err:find('could not write'))
 assert(current:isModActive('global'))
-session.working.checkMissingMaps=function() error('map validation failed') end
-ok,err=session:apply()
-assert(not ok and err:find('map validation failed'))
-assert(current:isModActive('global'), 'Preparation errors must not escape or alter current mods')
-session.working.checkMissingMaps=function() end
+assert(table.concat(current.maps,',')=='GlobalPriority'
+    and table.concat(session.working.maps,',')=='TemporarilyMissingMap,PresentMap',
+    'Failed writes must preserve both global and draft map priorities')
 local copyFrom=current.copyFrom
 current.copyFrom=function(self,other)
     copyFrom(self,other)

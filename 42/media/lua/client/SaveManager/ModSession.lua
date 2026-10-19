@@ -79,7 +79,9 @@ function S:apply()
     local copied, copyError = pcall(snapshot.copyFrom, snapshot, current)
     if not copied then return false, tostring(copyError) end
     local ok, result = pcall(function()
-        self.working:checkMissingMaps()
+        -- This editor changes mod enablement, not map priority. Native
+        -- checkMissingMaps() prunes unavailable directories or clears the
+        -- order when no conflicts remain, losing saved preferences.
         current:copyFrom(self.working)
         return manipulateSavefile(self.folder, "WriteModsDotTxt")
     end)
