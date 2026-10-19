@@ -1,0 +1,13 @@
+<animNode>
+    <m_Name>SaveManagerTurnExit</m_Name>
+    <m_AnimName>Bob_Idle</m_AnimName>
+    <m_BlendTime>0.0</m_BlendTime>
+    <m_BlendOutTime>0.20</m_BlendOutTime>
+    <m_SpeedScale>0.24</m_SpeedScale>
+    <m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+    <m_Conditions>
+        <m_Name>SaveManagerTurn</m_Name>
+        <m_Type>EQU</m_Type>
+        <m_Value>3</m_Value>
+    </m_Conditions>
+</animNode>

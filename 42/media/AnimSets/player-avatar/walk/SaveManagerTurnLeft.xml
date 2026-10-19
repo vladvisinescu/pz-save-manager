@@ -1,0 +1,18 @@
+<animNode>
+    <m_Name>SaveManagerTurnLeft</m_Name>
+    <m_AnimName>Bob_IdleTurn90L</m_AnimName>
+    <m_Looped>false</m_Looped>
+    <m_BlendTime>0.12</m_BlendTime>
+    <m_BlendOutTime>0.0</m_BlendOutTime>
+    <m_EarlyTransitionOut>false</m_EarlyTransitionOut>
+    <m_useDeferredMovement>false</m_useDeferredMovement>
+    <m_useDeferedRotation>false</m_useDeferedRotation>
+    <m_SpeedScale>0.80</m_SpeedScale>
+    <m_SyncTrackingEnabled>false</m_SyncTrackingEnabled>
+    <m_TrackTimeToVariable>SaveManagerTurnProgress</m_TrackTimeToVariable>
+    <m_Conditions>
+        <m_Name>SaveManagerTurn</m_Name>
+        <m_Type>EQU</m_Type>
+        <m_Value>2</m_Value>
+    </m_Conditions>
+</animNode>

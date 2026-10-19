@@ -38,6 +38,7 @@ function D.tick(model)
 end
 function D.toggle(model)
     if model.saveManagerDance then finish(model,true);return end
+    if SaveManagerPreviewMotion then SaveManagerPreviewMotion.cancelTurn(model) end
     if not model.saveManagerDanceHook then
         local prerender=model.prerender
         model.prerender=function(self,...)

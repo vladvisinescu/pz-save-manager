@@ -8,6 +8,9 @@ ZombRand=function() return 0 end
 IsoDirections={SE=1,SW=2}
 Keyboard={KEY_D=32}
 local model={prerender=function() end,saveManagerSnapshot={},saveManagerDescriptor={},avatarPanel={
+    direction=IsoDirections.SE,
+    getDirection=function(self) return self.direction end,
+    setDirection=function(self,value) self.direction=value end,
     setAnimateWhilePaused=function() end,setState=function() end,
     reportEvent=function(_,v) events[#events+1]=v end,
     setVariable=function(self,k,v) self[k]=v end,
@@ -23,6 +26,14 @@ for _=1,25 do now=now+250;model:prerender() end
 assert(not model.saveManagerDance and model.saveManagerMotion==motion and events[#events]=='EventWalk')
 D.toggle(model);D.toggle(model)
 assert(not model.saveManagerDance and model.saveManagerMotion==motion)
+motion.phase='gesture';motion.remaining=1
+now=now+16;model:prerender()
+assert(motion.phase=='turn' and model.avatarPanel.SaveManagerTurn==1)
+D.toggle(model)
+assert(model.saveManagerMotion==nil and model.avatarPanel.SaveManagerTurn==0 and
+    not motion.target,'Starting the dance must cancel a pivot before suspending the normal sequencer')
+D.toggle(model)
+assert(model.saveManagerMotion==motion and motion.phase=='walk')
 D.toggle(model)
 model.saveManagerSnapshot={};model.saveManagerDescriptor={}
 A.apply(model,{folder='B'})
