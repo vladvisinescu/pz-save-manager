@@ -306,6 +306,7 @@ function B:setSaveGamesList()
     local selected = self:selectedSave()
     self.keepFolder = selected and selected.folder
     self.saves = M.discover()
+    self.detailSave = nil
     self:rebuild()
 end
 function B:selectedSave()
@@ -326,7 +327,7 @@ function B:rebuild()
         self.listbox.selected = math.max(1, math.min(self.listbox.selected, #self.listbox.items))
         self.listbox:ensureVisible(self.listbox.selected)
     end
-    self.detailSave = nil
+    if self.detailSave ~= self:selectedSave() then self.detailSave = nil end
 end
 function B.drawSave(list, y, row)
     local save = row.item

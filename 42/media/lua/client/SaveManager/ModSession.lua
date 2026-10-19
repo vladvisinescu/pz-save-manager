@@ -50,8 +50,12 @@ function S:rows(query, filter)
     end)
     return rows
 end
+function S:invalidateChanges()
+    self.changeCounts = nil
+end
 function S:toggle(row)
     if not row then return end
+    self:invalidateChanges()
     if not row.data then
         -- The native dependency graph also tracks requirements absent from disk.
         local requirement = self.model.requirements and self.model.requirements[row.id]
@@ -64,12 +68,22 @@ function S:toggle(row)
     elseif row.active or (row.available and not row.data.isIncompatible) then
         self.model:forceActivateMods(row.data.modInfo, not row.active)
     end
+    -- Dependency callbacks may inspect intermediate counts during a toggle.
+    self:invalidateChanges()
 end
 function S:changes()
+    if self.changeCounts then return self.changeCounts[1],self.changeCounts[2] end
     local added, removed = 0, 0
+    local original, working = {}, {}
     local a,b = self.working:getMods(), self.original:getMods()
-    for i=0,a:size()-1 do if not self.original:isModActive(a:get(i)) then added=added+1 end end
-    for i=0,b:size()-1 do if not self.working:isModActive(b:get(i)) then removed=removed+1 end end
+    for i=0,b:size()-1 do original[b:get(i)]=true end
+    for i=0,a:size()-1 do
+        local id=a:get(i)
+        working[id]=true
+        if not original[id] then added=added+1 end
+    end
+    for id in pairs(original) do if not working[id] then removed=removed+1 end end
+    self.changeCounts={added,removed}
     return added,removed
 end
 function S:apply()

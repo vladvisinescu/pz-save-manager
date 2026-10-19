@@ -3,10 +3,11 @@ require=function() end
 ModSelector={Model={}}
 dofile('42/media/lua/client/SaveManager/ModSession.lua')
 require=realRequire
+local nativeReads,nativeMembershipCalls=0,0
 local function active(values, maps)
     local o={ids=values or {},maps=maps or {}}
-    function o:isModActive(id) for _,v in ipairs(self.ids) do if v==id then return true end end return false end
-    function o:getMods() return {size=function() return #self.ids end,get=function(_,i) return self.ids[i+1] end} end
+    function o:isModActive(id) nativeMembershipCalls=nativeMembershipCalls+1;for _,v in ipairs(self.ids) do if v==id then return true end end return false end
+    function o:getMods() nativeReads=nativeReads+1;return {size=function() return #self.ids end,get=function(_,i) nativeReads=nativeReads+1;return self.ids[i+1] end} end
     function o:copyFrom(other)
         self.ids={};for _,id in ipairs(other.ids) do self.ids[#self.ids+1]=id end
         self.maps={};for _,map in ipairs(other.maps) do self.maps[#self.maps+1]=map end
@@ -23,6 +24,17 @@ local current=active({'global'},{'GlobalPriority'})
 local snapshot=active()
 ActiveMods={getById=function(id) return id=='currentGame' and current or snapshot end}
 local S=SaveManagerModSession
+local counted=setmetatable({working=active({'kept','added'}),original=active({'kept','removed'})},{__index=S})
+local membershipBefore=nativeMembershipCalls
+local plus,minus=counted:changes()
+assert(plus==1 and minus==1 and nativeMembershipCalls==membershipBefore,
+    'Change counts must compare list snapshots without repeated native membership searches')
+local readsBefore=nativeReads
+for i=1,120 do
+    plus,minus=counted:changes()
+    assert(plus==1 and minus==1)
+end
+assert(nativeReads==readsBefore, 'Repeated draw-frame count requests must do no native mod-list reads')
 local session=setmetatable({folder='Sandbox/Test',working=active({'present','missing'},{'TemporarilyMissingMap','PresentMap'}),original=active({'present','missing'},{'TemporarilyMissingMap','PresentMap'}),model={mods={present={name='Present',isAvailable=true,isIncompatible=false}},refreshMods=function() end}}, {__index=S})
 local rows=session:rows('',1)
 assert(#rows==2 and rows[1].id=='missing')
@@ -69,6 +81,7 @@ current.copyFrom=copyFrom
 
 -- Removing a missing requirement disables installed dependents as well.
 session.working=active({'missing','dependent'})
+session.original=active({'missing','dependent'})
 session.model.mods.dependent={name='Dependent',modInfo={id='dependent'},isAvailable=false}
 session.model.requirements={missing={neededFor={dependent=true}}}
 local disabled={}
@@ -80,6 +93,8 @@ end
 session:toggle({id='missing'})
 assert(#disabled==1 and disabled[1]=='dependent')
 assert(not session.working:isModActive('dependent') and not session.working:isModActive('missing'))
+added,removed=session:changes()
+assert(added==0 and removed==2, 'Toggling must invalidate counts, including removed dependents')
 
 -- Opening a draft validates the save and never aliases the saved/default set.
 local sets={default=active({'default'}),PZSaveManagerEdit=active(),PZSaveManagerOriginal=active()}
@@ -182,4 +197,11 @@ assert(#editable:rows('',4)==0)
 for _,item in ipairs(list.items) do assert(not item.item.changed) end
 editor:review();assert(#list.items==0)
 assert(calls==1, 'Reviewing and toggling must not write to disk')
+-- Native callbacks can update the draft outside the editor's toggle handler.
+editable.working:setModActive('alpha',false);editor:updateView()
+added,removed=editable:changes()
+assert(added==0 and removed==1, 'Native model callbacks must invalidate cached counts')
+editable.working:setModActive('alpha',true);editor:updateView()
+added,removed=editable:changes()
+assert(added==0 and removed==0, 'Reverting native model changes must restore zero counts')
 print('Save-specific mod draft/apply checks passed')

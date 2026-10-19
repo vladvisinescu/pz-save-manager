@@ -119,7 +119,10 @@ function P:open(save,data)
     self:setCapture(true)
     self:setVisible(true,data)
 end
-function P:updateView() self:refresh(true) end
+function P:updateView()
+    if self.session then self.session:invalidateChanges() end
+    self:refresh(true)
+end
 function P:refresh(keepRows)
     if not self.session then return end
     self.list.showChanges=self.filter==4

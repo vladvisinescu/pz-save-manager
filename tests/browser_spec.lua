@@ -46,6 +46,19 @@ SaveManagerModel.discover=function()
 end
 b:setSaveGamesList()
 assert(b:selectedSave().folder=='Sandbox/A')
+local cachedDetail=b:selectedSave()
+b.detailSave=cachedDetail
+query='A';b:rebuild()
+assert(b.detailSave==cachedDetail, 'Filtering to the same save must retain prepared preview and inventory details')
+b.sortBox.selected=3;b:rebuild()
+assert(b.detailSave==cachedDetail and b:selectedSave()==cachedDetail,
+    'Sorting must retain details when the selected save is unchanged')
+query='no matching save';b:rebuild()
+assert(b.detailSave==nil and b:selectedSave()==nil, 'An empty search must release the previous detail selection')
+query='';b:rebuild();b.detailSave=b:selectedSave()
+b:setSaveGamesList()
+assert(b.detailSave==nil, 'An explicit disk refresh must invalidate details even if discovery reuses a save table')
+b.sortBox.selected=1
 query='B';b:rebuild()
 assert(b:selectedSave().folder=='Sandbox/B')
 query='';b:rebuild()
