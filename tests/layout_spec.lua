@@ -63,7 +63,7 @@ b.listbox.items={};b.listbox.selected=1
 child(b,'infoPanel',400,400)
 local p=widget(800,600)
 setmetatable(p,{__index=SaveManagerModScreen})
-for _,key in ipairs({'search','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do child(p,key) end
+for _,key in ipairs({'search','presetsButton','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do child(p,key) end
 child(p,'list',600,400,true)
 child(p,'detailPanel',100,100)
 child(p.detailPanel,'toggleButton');p.toggleButton=p.detailPanel.toggleButton
@@ -82,7 +82,8 @@ for _,size in ipairs({{1280,800},{1920,1080},{1024,768},{1280,800}}) do
             lastRight=b[key].x+b[key].width
         end
         scrollbar(b.listbox);
-        for _,key in ipairs({'search','list','detailPanel','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do contained(p[key],p) end
+        for _,key in ipairs({'search','presetsButton','list','detailPanel','cancelButton','filterButton','applyButton','reviewButton','closeButton'}) do contained(p[key],p) end
+        assert(p.search.x+p.search.width<p.presetsButton.x)
         scrollbar(p.list)
         contained(p.toggleButton,p.detailPanel)
         contained(p.workshopButton,p.detailPanel)

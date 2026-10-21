@@ -5,6 +5,7 @@ require "ISUI/ISComboBox"
 require "ISUI/ISTextEntryBox"
 require "SaveManager/ModSession"
 require "SaveManager/UI"
+require "SaveManager/PresetScreen"
 
 SaveManagerModScreen = ISPanelJoypad:derive("SaveManagerModScreen")
 local P = SaveManagerModScreen
@@ -51,6 +52,7 @@ function P:createChildren()
     self.cancelButton=button("Cancel / Discard",P.cancel)
     self.applyButton=button("Apply Changes",P.apply)
     self.reviewButton=button("Review changes",P.review)
+    self.presetsButton=button("Presets",P.openPresets)
     SaveManagerUI.setActionIcon(self.toggleButton,"media/ui/inventoryPanes/Tickbox_Tick.png",self)
     SaveManagerUI.setActionIcon(self.cancelButton,"media/ui/inventoryPanes/Tickbox_Cross.png",self)
     SaveManagerUI.setActionIcon(self.applyButton,"media/ui/inventoryPanes/Tickbox_Tick.png",self)
@@ -81,6 +83,9 @@ function P:createChildren()
     self.detailPanel:addChild(self.toggleButton)
     self:removeChild(self.workshopButton)
     self.detailPanel:addChild(self.workshopButton)
+    self.presetScreen=SaveManagerPresetScreen:new(self)
+    self.presetScreen:initialise();self:addChild(self.presetScreen)
+    self.presetScreen:setVisible(false)
     self:layout()
 end
 function P:layout()
@@ -90,7 +95,8 @@ function P:layout()
     self:setX(math.floor((sw-self.width)/2));self:setY(math.floor((sh-self.height)/2))
     local left=math.floor(self.width*0.52)
     rect(self.closeButton,self.width-60,12,40,40)
-    rect(self.search,20,64,left-32,40)
+    rect(self.search,20,64,left-32-116,40)
+    rect(self.presetsButton,left-116,64,104,40)
     rect(self.list,20,116,left-32,self.height-216)
     rect(self.detailPanel,left+8,64,self.width-left-28,self.height-164)
     local medium=getTextManager():getFontHeight(UIFont.Medium)
@@ -103,9 +109,10 @@ function P:layout()
     rect(self.filterButton,20+buttonWidth+16,self.height-66,buttonWidth,46)
     rect(self.applyButton,self.width-20-buttonWidth,self.height-66,buttonWidth,46)
     rect(self.reviewButton,self.applyButton.x-buttonWidth-16,self.height-66,buttonWidth,46)
+    if self.presetScreen then self.presetScreen:layout() end
 end
 function P:open(save,data)
-    self.save=save;self.filter=1;self.error=nil
+    self.save=save;self.filter=1;self.error=nil;self.notice=nil
     self.filterButton.selected=1
     self.search:setText("")
     self.session=nil
@@ -115,11 +122,13 @@ function P:open(save,data)
     self.toggleButton:setEnable(false);self.applyButton:setEnable(false);self.reviewButton:setEnable(false)
     self.workshopButton:setEnable(false)
     self:refresh()
+    self.presetsButton:setEnable(self.session~=nil)
     self:layout()
     self:setCapture(true)
     self:setVisible(true,data)
 end
 function P:updateView()
+    if self.session and self.session.batching then return end
     if self.session then self.session:invalidateChanges() end
     self:refresh(true)
 end
@@ -191,7 +200,7 @@ function P:prerender()
         return
     end
     local added,removed=self.session:changes()
-    local note=self.filter==4 and "Includes dependency changes" or "Changes apply only to this save"
+    local note=self.notice or (self.filter==4 and "Includes dependency changes" or "Changes apply only to this save")
     text(self,self.error or ("Pending: "..added.." to enable / "..removed.." to disable   |   "..note),20,self.height-92,self.width-40,UIFont.Small)
     self.toggleButton:setEnable(row~=nil and (row.active or (row.available and not row.data.isIncompatible)))
     self.applyButton:setEnable(added+removed>0)
@@ -245,7 +254,9 @@ function P:drawDetails(panel)
     elseif y+line<panel.height-12 then text(panel,"Missing mod: disable to remove its saved ID.",x,y,w,UIFont.Small) end
 end
 function P:toggle()
+    if self.presetScreen and self.presetScreen:isVisible() then return end
     if not self.session then return end
+    self.notice=nil
     local item=self.list.items[self.list.selected]
     self.session:toggle(item and item.item)
     self:refresh(true)
@@ -260,6 +271,7 @@ function P:workshopID()
     return nil
 end
 function P:openWorkshop()
+    if self.presetScreen and self.presetScreen:isVisible() then return end
     local id=self:workshopID()
     if id and isSteamOverlayEnabled() then activateSteamOverlayToWorkshopItem(id) end
 end
@@ -272,8 +284,14 @@ function P:review()
         self.joyfocus.focus=self.list;updateJoypadFocus(self.joyfocus)
     end
 end
+function P:openPresets()
+    if not self.session then return end
+    self.search:unfocus()
+    self.presetScreen:open()
+end
 function P:cycleFilter() self.filter=self.filter%4+1;self:refresh() end
 function P:finish()
+    if self.presetScreen and self.presetScreen:isVisible() then return end
     local data=self.joyfocus
     self.search:unfocus();self:setCapture(false);self:setVisible(false)
     if self.browser.modBackdrop then self.browser.modBackdrop:setVisible(false) end
@@ -283,6 +301,7 @@ function P:finish()
 end
 function P:cancel() self:finish() end
 function P:apply()
+    if self.presetScreen and self.presetScreen:isVisible() then return end
     if not self.session then return end
     local ok,err=self.session:apply()
     if ok then self:finish() else self.error="Could not apply changes: "..err end
@@ -292,6 +311,7 @@ function P:onGainJoypadFocus(data)
     self.search:unfocus(); data.focus=self.list;updateJoypadFocus(data)
 end
 function P:controller(button,data)
+    if self.presetScreen and self.presetScreen:isVisible() then return end
     if button==Joypad.AButton then self.toggleButton:forceClick()
     elseif button==Joypad.BButton then self:cancel()
     elseif button==Joypad.XButton then self.toggleButton:forceClick()
@@ -307,6 +327,8 @@ function P:onJoypadNavigateStart_Descendant()
     self.applyButton.joypadNavigate={up=self.workshopButton,left=self.reviewButton}
     self.cancelButton.joypadNavigate={up=self.list,right=self.filterButton}
     self.search.joypadNavigate={down=self.list}
+    self.search.joypadNavigate.right=self.presetsButton
+    if self.presetsButton then self.presetsButton.joypadNavigate={left=self.search,down=self.list,right=self.detailPanel} end
 end
 function P:onJoypadDown_Descendant(child,button,data)
     if child==self.filterButton and not self.filterButton.expanded then
@@ -316,6 +338,7 @@ function P:onJoypadDown_Descendant(child,button,data)
     if child==self.search and button==Joypad.BButton then data.focus=self.list;updateJoypadFocus(data) end
 end
 function P:keyboard(key)
+    if self.presetScreen and self.presetScreen:isVisible() then self.presetScreen:keyboard(key);return end
     if self.search:isFocused() then
         if key==Keyboard.KEY_ESCAPE or key==Keyboard.KEY_RETURN or key==Keyboard.KEY_TAB then self.search:unfocus() end
         return
@@ -325,6 +348,7 @@ function P:keyboard(key)
     elseif key==Keyboard.KEY_F or key==Keyboard.KEY_TAB then self.search:focus()
     elseif key==Keyboard.KEY_S then self:cycleFilter()
     elseif key==Keyboard.KEY_C then self.reviewButton:forceClick()
+    elseif key==Keyboard.KEY_P then self.presetsButton:forceClick()
     elseif key==Keyboard.KEY_W then self.workshopButton:forceClick()
     elseif key==Keyboard.KEY_Y then self.applyButton:forceClick()
     elseif key==Keyboard.KEY_UP or key==Keyboard.KEY_DOWN then

@@ -86,6 +86,89 @@ function S:changes()
     self.changeCounts={added,removed}
     return added,removed
 end
+function S:presetIDs()
+    local ids, mods = {}, self.working:getMods()
+    for i=0,mods:size()-1 do ids[#ids+1]=mods:get(i) end
+    return ids
+end
+function S:loadPreset(ids)
+    local snapshot=ActiveMods.getById("PZSaveManagerPresetSnapshot")
+    local copied, err=pcall(snapshot.copyFrom,snapshot,self.working)
+    if not copied then return false,tostring(err) end
+    self.batching=true
+    local missing, blocked=0,0
+    local ok, failure=pcall(function()
+        self.working:getMods():clear()
+        self.model:refreshMods()
+        local requested, visiting={},{}
+        for _,id in ipairs(ids) do requested[id]=true end
+        local ordered={}
+        for id in pairs(requested) do ordered[#ordered+1]=id end
+        table.sort(ordered)
+        -- Establish a deterministic order, including requirements before users.
+        local function enable(id)
+            if visiting[id] then return end
+            visiting[id]=true
+            local data=self.model.mods[id]
+            if not data then
+                if requested[id] then self.working:setModActive(id,true);missing=missing+1 end
+                return
+            end
+            if not data.isAvailable or data.isIncompatible then return end
+            local requirements={}
+            for required in pairs(data.requireMods or {}) do requirements[#requirements+1]=required end
+            table.sort(requirements)
+            for _,required in ipairs(requirements) do enable(required) end
+            self.model:forceActivateMods(data.modInfo,true)
+        end
+        for _,id in ipairs(ordered) do enable(id) end
+        -- Native activation can enable a parent before discovering that one of
+        -- its requirements conflicts with another enabled mod. Remove those
+        -- incomplete chains; cycles with every member active remain intact.
+        local installed={}
+        for id in pairs(self.model.mods) do installed[#installed+1]=id end
+        table.sort(installed)
+        local repaired=true
+        while repaired do
+            repaired=false
+            for _,id in ipairs(installed) do
+                local data=self.model.mods[id]
+                if self.working:isModActive(id) then
+                    for required in pairs(data.requireMods or {}) do
+                        if not self.working:isModActive(required) then
+                            self.model:forceActivateMods(data.modInfo,false)
+                            repaired=true
+                            break
+                        end
+                    end
+                end
+            end
+        end
+        for _,id in ipairs(ordered) do
+            if not self.working:isModActive(id) then blocked=blocked+1 end
+        end
+    end)
+    if ok then
+        ok,failure=pcall(self.model.refreshMods,self.model)
+    end
+    if not ok then
+        local restored, restoreError=pcall(self.working.copyFrom,self.working,snapshot)
+        if not restored then failure=tostring(failure).."; could not restore draft: "..tostring(restoreError) end
+    end
+    self.batching=nil
+    self:invalidateChanges()
+    local refreshed, refreshError=pcall(self.model.refreshMods,self.model)
+    if not ok then return false,tostring(failure) end
+    if not refreshed then
+        local restored, restoreError=pcall(self.working.copyFrom,self.working,snapshot)
+        self:invalidateChanges()
+        pcall(self.model.refreshMods,self.model)
+        return false,tostring(refreshError)..(restored and "" or "; could not restore draft: "..tostring(restoreError))
+    end
+    self.saveMods=self.saveMods or {}
+    for _,id in ipairs(ids) do self.saveMods[id]=true end
+    return true,missing,blocked
+end
 function S:apply()
     -- The native writer reads currentGame. Borrow it only for this synchronous write.
     local current = ActiveMods.getById("currentGame")
