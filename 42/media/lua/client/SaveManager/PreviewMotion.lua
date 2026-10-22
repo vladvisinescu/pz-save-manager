@@ -3,6 +3,40 @@
 SaveManagerPreviewMotion={}
 local A=SaveManagerPreviewMotion
 local TURN_MS=1000*(2/3)/0.8 -- Native Bob_IdleTurn90 clips at their usual speed.
+local TRAVEL_MS=4000 -- Each half of the screen-space trip.
+local directions={{"N",0,-1},{"NE",1,-0.5},{"E",1,0},{"SE",1,0.5},
+    {"S",0,1},{"SW",-1,0.5},{"W",-1,0},{"NW",-1,-0.5}}
+
+-- Move only the native model's UI layer. The backdrop, clip and buttons stay
+-- fixed. Normalized travel survives a resize without exposing the wrap.
+function A.position(model)
+    local v=model.saveManagerViewport
+    if not v then return end
+    local motion=model.saveManagerMotion
+    local trip=motion and motion.trip
+    local x,y=0,0
+    if trip then
+        local distance=math.min(trip.x==0 and math.huge or v.width/math.abs(trip.x),
+            trip.y==0 and math.huge or v.height/math.abs(trip.y))+2
+        x=trip.x*distance*trip.progress
+        y=trip.y*distance*trip.progress
+    end
+    model.avatarPanel:setX(v.x+x)
+    model.avatarPanel:setY(v.y+y)
+end
+
+local function startTravel(model,motion)
+    if not model.saveManagerViewport then return false end
+    local dir=model.avatarPanel:getDirection()
+    for _,vector in ipairs(directions) do
+        if dir==IsoDirections[vector[1]] then
+            motion.trip={x=vector[2],y=vector[3],progress=0}
+            motion.phase="travelOut";motion.remaining=TRAVEL_MS
+            return true
+        end
+    end
+    return false
+end
 local function clearTurn(model,motion)
     model.avatarPanel:setVariable("SaveManagerTurn",0.0)
     model.avatarPanel:setVariable("SaveManagerTurnProgress",0.0)
@@ -21,11 +55,22 @@ local function walk(model,motion)
     action(model,"EventWalk")
 end
 
+local function settle(model,motion)
+    motion.trip=nil
+    A.position(model)
+    motion.phase="settle"
+    motion.pause=2000+ZombRand(2001)
+    motion.remaining=250
+    action(model,"EventIdle")
+end
+
 -- Manual rotation and the dance take over immediately, without a delayed
 -- automatic facing change after the user has chosen another direction.
-function A.cancelTurn(model)
+function A.cancelMotion(model)
     local motion=model.saveManagerMotion
-    if motion and (motion.phase=="turn" or motion.phase=="turnEnd" or motion.phase=="turnExit") then
+    if motion and (motion.trip or motion.phase=="turn" or motion.phase=="turnEnd" or motion.phase=="turnExit") then
+        motion.trip=nil
+        A.position(model)
         walk(model,motion)
     end
 end
@@ -39,7 +84,23 @@ function A.tick(model)
     local elapsed=math.max(0,math.min(250,now-motion.at))
     motion.at=now
     motion.remaining=motion.remaining-elapsed
-    if motion.phase=="turn" then
+    if motion.phase=="travelOut" then
+        motion.trip.progress=math.min(1,1-motion.remaining/TRAVEL_MS)
+        A.position(model)
+        if motion.remaining<=0 then motion.phase="travelWrap" end
+        return
+    elseif motion.phase=="travelWrap" then
+        -- The whole layer was outside for a rendered callback before wrapping.
+        motion.phase="travelIn";motion.remaining=TRAVEL_MS
+        motion.trip.progress=-1
+        A.position(model)
+        return
+    elseif motion.phase=="travelIn" then
+        motion.trip.progress=-math.max(0,motion.remaining/TRAVEL_MS)
+        A.position(model)
+        if motion.remaining<=0 then settle(model,motion) end
+        return
+    elseif motion.phase=="turn" then
         -- TrackTimeToVariable is an INPUT: the engine multiplies this normalized
         -- value by clip duration. Both the skeleton and Lua use visible time.
         local progress=math.min(1,math.max(0,1-motion.remaining/TURN_MS))
@@ -61,10 +122,9 @@ function A.tick(model)
     end
     if motion.remaining>0 then return end
     if motion.phase=="walk" then
-        motion.phase="settle"
-        motion.pause=2000+ZombRand(2001)
-        motion.remaining=250
-        action(model,"EventIdle")
+        -- Most breaks retain the existing sequence; occasionally take a lap.
+        if ZombRand(3)==2 and startTravel(model,motion) then return end
+        settle(model,motion)
     elseif motion.phase=="settle" then
         -- The action context must process EventIdle before EventDoExt: vanilla
         -- has no walk -> ext transition. Queue the gesture on a later frame.
@@ -95,7 +155,7 @@ function A.apply(model,save)
         local native=model.avatarPanel.setDirection
         model.saveManagerNativeSetDirection=native
         model.avatarPanel.setDirection=function(self,value)
-            A.cancelTurn(model)
+            A.cancelMotion(model)
             return native(self,value)
         end
     end
@@ -112,6 +172,7 @@ function A.apply(model,save)
     model.saveManagerMotionFolder=save.folder
     model.saveManagerMotionDescriptor=model.saveManagerDescriptor
     model.saveManagerMotion={phase="walk",remaining=8000+ZombRand(7001),at=getTimestampMs()}
+    A.position(model)
     clearTurn(model,model.saveManagerMotion)
     action(model,"EventWalk")
 end
