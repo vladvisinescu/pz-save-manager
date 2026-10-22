@@ -68,6 +68,7 @@ end
 Events.OnModsModified.Add(function()
     SaveManagerAppearanceStore.clearCache()
     SaveManagerInventoryStore.clearCache()
+    if SaveManagerSummaryStore then SaveManagerSummaryStore.clearCache() end
     SaveManagerSummary.clearCache()
     SaveManagerUI.clearCache()
     if MainScreen.instance then MainScreen.instance.saveManagerWarmup=nil end

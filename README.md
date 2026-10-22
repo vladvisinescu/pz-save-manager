@@ -217,3 +217,11 @@ For a short Mac comparison, use `python3 tools/benchmark_preview.py --pid <PZ-Te
 Deck sync completed on 18 October 2026 after the host became reachable: the tested UI, clothing-ID, protective-gear and portable-icon fixes plus the two background assets were verified against the canonical runtime payload. No saves, capture caches, Workshop copies or sandbox-only Authentic Z texture fallbacks were transferred.
 
 First supervised Mac resource sample (18 October 2026): `prototypes/rpg/performance/mac-preview-20261018.jsonl` stores 180 seconds of process measurements, with Lua counters in `mac-preview-20261018-counters.log` and a numerical summary alongside. The isolated Build 42.21.0 copy had its full testing mod stack and a 60 FPS cap. RSS ranged from 4250 to 4460 MiB, ended at 4324 MiB, and system swap growth was zero. Conservative steady sample ranges averaged 133% process CPU in the main menu and 136% with the preview visible (100% is one CPU core); these are short observations, not an unmodded baseline or battery/GPU measurements. Only one avatar widget was created; steady preview windows had zero descriptor builds/submissions and appearance requests. The Manage Mods overlay produced zero avatar draw callbacks. The actual run compared menu, visible preview and the covering mod overlay; the sampler reached its time limit before a final return-to-menu sample and closed the test process. No save was loaded. This did not reproduce the earlier memory exhaustion and cannot rule out slow native/driver growth, selection-related leaks, other applications or mod interactions. Temporary benchmark auto-start was removed afterward; diagnostics remain disabled in both normal payloads. Further tests should compare the same mod stack with Save Manager disabled and use longer supervised samples before concluding a cause.
+
+## Historical addon summaries
+
+The public `SaveManager_API` lets optional addons capture one compact labeled
+value after saving. The browser displays up to three historical summary lines
+from a bounded sidecar even when the provider is missing in the menu. No provider
+callbacks, gameplay imports or player database reads run during browsing. See
+[API contract and acceptance](docs/API.md) and examples/SaveSummaryExample.

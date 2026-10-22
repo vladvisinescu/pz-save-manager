@@ -2,6 +2,8 @@ local realRequire=require
 require=function() end
 isDemo=function() return false end
 local keyHandler,modsHandler
+local extensionCleared=0
+SaveManagerSummaryStore={clearCache=function() extensionCleared=extensionCleared+1 end}
 local cacheCleared=0
 SaveManagerAppearanceStore={clearCache=function() cacheCleared=cacheCleared+1 end}
 local inventoryCleared,summaryCleared,uiCleared=0,0,0
@@ -79,7 +81,7 @@ assert(resized==1, 'Hidden browser must receive resolution changes')
 m.loadScreen=browser;m:onResolutionChange()
 assert(resized==2, 'Active browser must resize once')
 MainScreen.instance=m;modsHandler()
-assert(inventoryCleared==1 and summaryCleared==1 and uiCleared==1)
+assert(inventoryCleared==1 and summaryCleared==1 and uiCleared==1 and extensionCleared==1)
 assert(cacheCleared==1, "Mod changes must invalidate decoded appearances")
 assert(browser.detailSave==nil and save.checked==nil and save.mapsAvailable==nil)
 assert(save.problem==nil and save.unavailable==nil)

@@ -329,3 +329,33 @@ fontSize=16;b:onResolutionChange();flush(b);b:drawDetails(b.infoPanel)
 assert(rowsBuilt>1, 'Font/size changes must rebuild the cached layout')
 SaveManagerSummary.rows=originalRows
 print('Static summary reuse and layout invalidation checks passed')
+
+-- Captured extension rows use the existing clipped metadata area; no provider runs.
+local originalRequire=require
+require=function() return {} end
+Events={OnGameStart={Add=function() end},OnPostSave={Add=function() end}}
+SaveManagerSummaryStore=dofile('42/media/lua/client/SaveManager/SummaryStore.lua')
+require=originalRequire
+b.extensionSummary={omitted=1,entries={}}
+for i=1,8 do b.extensionSummary.entries[i]={label='Provider '..i,text=string.rep('x',64)} end
+for _,size in ipairs({16,22}) do
+    fontSize=size;sw=1280;sh=800;b.detailRowsCache=nil
+    b:onResolutionChange();flush(b)
+    contained(b.inventoryPanel,b.infoPanel)
+    assert(b.inventoryPanel.y>=b.metadataY and b.inventoryPanel.height>=1)
+    assert(b.inventoryPanel.y+b.inventoryPanel.height<=b.detailsY)
+    assert(#SaveManagerSummaryStore.rows(b.extensionSummary)==3)
+    local historical=0
+    local previousDraw=b.infoPanel.drawText
+    b.infoPanel.drawText=function(panel,text,x,y,...)
+        if text:find('Last save /',1,true) then
+            historical=historical+1
+            assert(y>=b.metadataY and y+size<=b.inventoryPanel.y)
+        end
+        return previousDraw(panel,text,x,y,...)
+    end
+    b:drawDetails(b.infoPanel)
+    b.infoPanel.drawText=previousDraw
+    assert(historical==3, 'Historical values are rendered through existing clipped text rows')
+end
+print('Bounded historical extension rows retain Deck metadata/inventory containment')

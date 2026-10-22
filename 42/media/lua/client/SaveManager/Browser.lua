@@ -7,6 +7,7 @@ require "SaveManager/ModScreen"
 require "SaveManager/UI"
 require "SaveManager/AppearanceStore"
 require "SaveManager/InventoryStore"
+require "SaveManager/SummaryStore"
 require "SaveManager/InventoryPanel"
 require "SaveManager/PreviewMotion"
 require "SaveManager/PreviewDance"
@@ -21,6 +22,7 @@ local function detailRows(browser,save)
     local cache=browser.detailRowsCache
     if cache and cache.save==save and cache.width==width and cache.font==font and
         cache.summary==browser.characterSummary and cache.icon==browser.summaryWeaponIcon and
+        cache.extensions==browser.extensionSummary and cache.extensionSource==SaveManagerSummaryStore and
         cache.source==SaveManagerSummary and cache.difficulty==(save and save.difficulty) and
         cache.players==(save and save.players) then return cache.rows,cache.quiet end
     local rows=M.detailRows(save)
@@ -28,7 +30,11 @@ local function detailRows(browser,save)
     local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary,width,browser.summaryWeaponIcon) or {}
     local count=#quiet
     for _,row in ipairs(rows) do quiet[#quiet+1]=row end
+    if SaveManagerSummaryStore then
+        for _,row in ipairs(SaveManagerSummaryStore.rows(browser.extensionSummary)) do quiet[#quiet+1]=row end
+    end
     browser.detailRowsCache={save=save,width=width,font=font,summary=browser.characterSummary,
+        extensions=browser.extensionSummary,extensionSource=SaveManagerSummaryStore,
         icon=browser.summaryWeaponIcon,source=SaveManagerSummary,difficulty=save and save.difficulty,
         players=save and save.players,rows=quiet,quiet=count}
     return quiet,count
@@ -406,6 +412,7 @@ function B:drawDetails(panel)
         save.checked = true
         -- Keep only the selected preview referenced by this screen.
         self.preview=nil;self.previewFolder=nil;self.detailRowsCache=nil
+        self.extensionSummary=not save.problem and SaveManagerSummaryStore and SaveManagerSummaryStore.read(save) or nil
         self:updateAppearance(save)
         self:loadFallback(save)
         if self.inventoryPanel then
@@ -563,6 +570,7 @@ function B:onDeleteModalClick(button, folder)
         else
             SaveManagerAppearanceStore.write(folder,nil)
             SaveManagerInventoryStore.write(folder,nil)
+            if SaveManagerSummaryStore then SaveManagerSummaryStore.write(folder,nil) end
         end
         self:setSaveGamesList()
         if #self.saves == 0 then

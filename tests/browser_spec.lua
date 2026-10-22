@@ -9,6 +9,8 @@ require = realRequire
 local B = SaveManagerBrowser
 local now=0
 getTimestampMs=function() return now end
+local summaryInvalidated={}
+SaveManagerSummaryStore={rows=function() return {} end,read=function() return nil end,write=function(folder,snapshot) assert(snapshot==nil);summaryInvalidated[#summaryInvalidated+1]=folder end}
 local invalidated={}
 local inventoryInvalidated={}
 SaveManagerInventoryStore={write=function(folder,snapshot)
@@ -322,3 +324,5 @@ assert(refreshed)
 loading=false;preview.modScreen=nil;preview:updateAppearance(save)
 assert(avatar.visible and preview.hasAppearance, 'The existing model must resume after a normal overlay close')
 print('Preview refresh and native widget resume after overlay close checks passed')
+
+assert(#summaryInvalidated==#inventoryInvalidated, "confirmed deletion must invalidate summary sidecars alongside inventory")
