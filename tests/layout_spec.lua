@@ -205,9 +205,9 @@ for _,hasProblems in ipairs({true,false}) do
     for _,label in ipairs(labelsDrawn) do
         assert(not label.value:find('checks') and not label.value:find('format:'))
         if label.value:find('Missing maps:') or label.value:find('unavailable mod') then
-            problems=problems+1;assert(label.y>b.previewSize)
+            problems=problems+1;assert(label.y>b.previewHeight)
         end
-        if label.x==12 and label.y>b.previewSize then
+        if label.x==12 and label.y>b.previewHeight then
             assert(label.y+getTextManager():getFontHeight(label.font)<b.infoPanel.height)
         end
         if label.value:find('Survivor:') or label.value:find('Status:') or label.value:find('Characters:') or label.value:find('Difficulty:') then
@@ -240,6 +240,8 @@ for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
 end
 -- Inventory sits beside the mannequin and above the warning area at all sizes.
 b.inventoryPanel=child(b.infoPanel,'inventoryPanel',200,250)
+child(b.infoPanel,'previewCover');b.previewCover=b.infoPanel.previewCover
+b.previewCover.bringToTop=function() end
 for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
     sw,sh=resolution[1],resolution[2]
     for _,size in ipairs({16,22}) do
@@ -254,6 +256,23 @@ for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
             assert(b.inventoryPanel.y<104+rows*(size+6), 'Use the space below the heading')
             assert(b.inventoryPanel.y+b.inventoryPanel.height<b.detailsY)
             assert(b.inventoryPanel.width>=200 and b.inventoryPanel.height>=150)
+            local originalLeft=math.floor((b.width-48)*0.43)
+            local originalWidth=b.width-originalLeft-48
+            local originalPreview=appearance and math.min(math.floor(originalWidth*0.46),math.floor(b.previewHeight/2)+20)
+                or math.min(256,math.floor(b.infoPanel.height*0.43),math.floor(originalWidth*0.43))
+            local originalHeight=appearance and math.max(180,b.infoPanel.height-36-3*(size+6)) or originalPreview
+            local freed=originalLeft-b.listbox.width
+            assert(b.listbox.width==math.floor((b.width-48)*0.23))
+            assert(b.previewSize==originalPreview+freed, 'All freed list space must widen the preview')
+            assert(b.previewHeight==originalHeight, 'Preview height must remain unchanged')
+            assert(b.infoPanel.x+b.previewSize+28==32+originalLeft+originalPreview+28,
+                'The heading and metadata must stay at their original screen position')
+            assert(b.infoPanel.x+b.inventoryPanel.x==32+originalLeft+originalPreview+28,
+                'The inventory must stay at its original screen position')
+            assert(b.inventoryPanel.width==originalWidth-originalPreview-40,
+                'The inventory must keep its original width')
+            contained(b.previewCover,b.infoPanel)
+            assert(b.previewCover.width==b.previewSize and b.previewCover.height==originalHeight)
         end
     end
 end
@@ -261,7 +280,11 @@ end
 b.detailSave=save;b.appearanceRetry=nil;b.appearanceReveal=nil
 b.preview={getWidth=function() return 100 end,getHeight=function() return 100 end}
 local thumbnails=0
-b.infoPanel.drawTextureScaled=function() thumbnails=thumbnails+1 end
+b.infoPanel.drawTextureScaled=function(_,texture,x,y,w,h)
+    thumbnails=thumbnails+1
+    assert(w==h and h==b.previewHeight, 'Square thumbnails keep their height and aspect ratio')
+    assert(x>=12 and y>=12 and x+w<=12+b.previewSize and y+h<=12+b.previewHeight)
+end
 b.hasAppearance=false;b.modelAvailable=true;b.appearanceLoading=true
 b:layoutDetails();b:drawDetails(b.infoPanel)
 assert(thumbnails==0, 'Keep the thumbnail hidden while a model-backed preview loads')
