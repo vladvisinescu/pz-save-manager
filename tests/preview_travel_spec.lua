@@ -57,13 +57,17 @@ for _,name in ipairs({'N','NE','E','SE','S','SW','W','NW'}) do
     if name:find('E') then assert(dx>0) elseif name:find('W') then assert(dx<0) else assert(dx==0) end
     if name:find('N') then assert(dy<0) elseif name:find('S') then assert(dy>0) else assert(dy==0) end
     advance(m,2000)
-    assert(motion.phase=='travelWrap' and outside(m),'Fully exit before wrapping: '..name)
+    assert(motion.phase=='travelReturn' and outside(m),'Fully exit before reappearing: '..name)
     advance(m,16)
-    assert(motion.phase=='travelIn' and outside(m))
-    assert((dx==0 or dx*(p.X-v.x)<0) and (dy==0 or dy*(p.Y-v.y)<0),'Re-enter opposite edge')
-    advance(m,4000)
-    assert(motion.phase=='settle' and not motion.trip and p.X==v.x and p.Y==v.y)
-    assert(p.event=='EventIdle' and p.direction==IsoDirections[name],'Stop at centre without turning')
+    assert(motion.phase=='waveSettle' and not motion.trip and p.X==v.x and p.Y==v.y)
+    assert(p.event=='EventIdle' and p.direction==IsoDirections.S,'Reappear at centre facing the camera')
+    advance(m,250)
+    assert(motion.phase=='wave' and p.Ext==4 and p.event=='EventDoExt','Always wave after returning')
+    advance(m,2000)
+    assert(motion.phase=='wave','Let the native wave finish before resuming')
+    advance(m,motion.remaining)
+    assert(motion.phase=='walk' and p.event=='EventWalk' and p.direction==IsoDirections[name])
+    assert(not motion.returnDirection,'Resume the original routine and facing after waving')
 end
 local m=newModel(IsoDirections.SE)
 start(m);advance(m,1000)
@@ -77,14 +81,26 @@ assert(motion.trip.progress-progress==250/4000,'Hidden time must stay bounded')
 P.resize(m,12,12,600,300)
 assert(motion.trip.progress>0 and m.turnLeftButton.X==2 and m.turnRightButton.X==570)
 advance(m,motion.remaining)
-assert(outside(m),'Resize must preserve the fully hidden wrap')
-advance(m,16)
+assert(outside(m),'Resize must preserve the fully hidden exit')
 P.resize(m,12,12,180,600)
-assert(outside(m),'Inbound endpoint remains hidden after resize')
+assert(outside(m),'Exit remains hidden after another resize')
 m.avatarPanel:setDirection(IsoDirections.NW)
 assert(motion.phase=='walk' and not motion.trip and m.avatarPanel.X==2 and m.avatarPanel.Y==2)
 advance(m,250)
 assert(m.avatarPanel.direction==IsoDirections.NW,'Manual facing wins')
+-- Rotation during either return phase must cancel the delayed facing restore.
+for _,phase in ipairs({'waveSettle','wave'}) do
+    start(m);advance(m,4000);advance(m,16)
+    if phase=='wave' then advance(m,250) end
+    assert(motion.phase==phase)
+    local remaining=motion.remaining
+    now=now+60000;m:prerender()
+    if phase=='wave' then assert(motion.remaining==remaining-250,'Hidden time must not skip the wave') end
+    m.avatarPanel:setDirection(IsoDirections.NE)
+    assert(motion.phase=='walk' and not motion.returnDirection)
+    advance(m,3000)
+    assert(m.avatarPanel.direction==IsoDirections.NE,'No delayed facing restore after manual input')
+end
 start(m);advance(m,500)
 A.apply(m,{folder='B'})
 assert(m.saveManagerMotion~=motion and m.avatarPanel.X==2 and m.avatarPanel.Y==2)
@@ -100,4 +116,4 @@ random=0
 m.saveManagerMotion.remaining=1
 advance(m,16)
 assert(m.saveManagerMotion.phase=='settle','Ordinary gesture breaks remain available')
-print('Eight-direction layer travel, full wrap, centre stop, resize, hidden time, reuse, manual input and dance checks passed')
+print('Eight-direction exit, centred camera wave, routine resumption, resize, hidden time, reuse, manual input and dance checks passed')

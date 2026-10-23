@@ -3,12 +3,13 @@
 SaveManagerPreviewMotion={}
 local A=SaveManagerPreviewMotion
 local TURN_MS=1000*(2/3)/0.8 -- Native Bob_IdleTurn90 clips at their usual speed.
-local TRAVEL_MS=4000 -- Each half of the screen-space trip.
+local TRAVEL_MS=4000 -- Outbound screen-space walk.
+local WAVE_MS=math.ceil(1000*(5/3)/0.8)+250 -- Bob_EmoteWaveHi02 plus blend time.
 local directions={{"N",0,-1},{"NE",1,-0.5},{"E",1,0},{"SE",1,0.5},
     {"S",0,1},{"SW",-1,0.5},{"W",-1,0},{"NW",-1,-0.5}}
 
 -- Move only the native model's UI layer. The backdrop, clip and buttons stay
--- fixed. Normalized travel survives a resize without exposing the wrap.
+-- fixed. Normalized travel survives a resize without exposing the exit.
 function A.position(model)
     local v=model.saveManagerViewport
     if not v then return end
@@ -50,6 +51,7 @@ end
 
 local function walk(model,motion)
     clearTurn(model,motion)
+    motion.returnDirection=nil
     motion.phase="walk"
     motion.remaining=8000+ZombRand(7001)
     action(model,"EventWalk")
@@ -68,7 +70,7 @@ end
 -- automatic facing change after the user has chosen another direction.
 function A.cancelMotion(model)
     local motion=model.saveManagerMotion
-    if motion and (motion.trip or motion.phase=="turn" or motion.phase=="turnEnd" or motion.phase=="turnExit") then
+    if motion and (motion.trip or motion.returnDirection or motion.phase=="turn" or motion.phase=="turnEnd" or motion.phase=="turnExit") then
         motion.trip=nil
         A.position(model)
         walk(model,motion)
@@ -87,18 +89,15 @@ function A.tick(model)
     if motion.phase=="travelOut" then
         motion.trip.progress=math.min(1,1-motion.remaining/TRAVEL_MS)
         A.position(model)
-        if motion.remaining<=0 then motion.phase="travelWrap" end
+        if motion.remaining<=0 then motion.phase="travelReturn" end
         return
-    elseif motion.phase=="travelWrap" then
-        -- The whole layer was outside for a rendered callback before wrapping.
-        motion.phase="travelIn";motion.remaining=TRAVEL_MS
-        motion.trip.progress=-1
-        A.position(model)
-        return
-    elseif motion.phase=="travelIn" then
-        motion.trip.progress=-math.max(0,motion.remaining/TRAVEL_MS)
-        A.position(model)
-        if motion.remaining<=0 then settle(model,motion) end
+    elseif motion.phase=="travelReturn" then
+        -- Render one fully outside callback, then reappear at centre facing
+        -- the camera. Bypass the manual setter so it does not cancel the wave.
+        motion.returnDirection=model.avatarPanel:getDirection()
+        model.saveManagerNativeSetDirection(model.avatarPanel,IsoDirections.S)
+        settle(model,motion)
+        motion.phase="waveSettle"
         return
     elseif motion.phase=="turn" then
         -- TrackTimeToVariable is an INPUT: the engine multiplies this normalized
@@ -125,6 +124,14 @@ function A.tick(model)
         -- Most breaks retain the existing sequence; occasionally take a lap.
         if ZombRand(3)==2 and startTravel(model,motion) then return end
         settle(model,motion)
+    elseif motion.phase=="waveSettle" then
+        -- Process idle on its own callback before entering the native wave.
+        motion.phase="wave";motion.remaining=WAVE_MS
+        model.avatarPanel:setVariable("Ext",4.0)
+        action(model,"EventDoExt")
+    elseif motion.phase=="wave" then
+        model.saveManagerNativeSetDirection(model.avatarPanel,motion.returnDirection)
+        walk(model,motion)
     elseif motion.phase=="settle" then
         -- The action context must process EventIdle before EventDoExt: vanilla
         -- has no walk -> ext transition. Queue the gesture on a later frame.
