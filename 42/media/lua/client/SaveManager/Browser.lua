@@ -574,7 +574,13 @@ function B:onDeleteModalClick(button, folder)
         end
         self:setSaveGamesList()
         if #self.saves == 0 then
-            MainScreen.instance.latestSaveOption:setVisible(false)
+            local main = MainScreen.instance
+            main.hasSaveFiles = false
+            main.loadOption:setVisible(false)
+            main.latestSaveOption:setVisible(false)
+            if main.defaultJoypadOption == main.loadOption then
+                main.defaultJoypadOption = main.survivalOption
+            end
         end
     end
     if self.joyfocus then
