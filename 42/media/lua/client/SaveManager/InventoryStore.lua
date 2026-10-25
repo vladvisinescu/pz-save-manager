@@ -15,7 +15,7 @@ function S.path(folder)
 end
 function S.encode(s)
     if type(s)~="table" or type(s.entries)~="table" or #s.entries>I.maxEntries or type(s.truncated)~="boolean" then return nil end
-    local lines={"SMINVENTORY1",s.folder,s.build,s.saveDate,s.capturedAt,s.forename,s.surname,tostring(s.truncated),tostring(#s.entries)}
+    local lines={"SMINVENTORY2",s.folder,s.build,s.saveDate,s.capturedAt,s.forename,s.surname,tostring(s.truncated),tostring(#s.entries)}
     for n=1,9 do if not line(lines[n]) then return nil end end
     local entries=0
     for index in pairs(s.entries) do
@@ -41,7 +41,8 @@ function S.decode(lines,folder,build)
     if type(lines)~="table" or #lines<9 or #lines>9+I.maxEntries*8 then return nil end
     local total=0
     for _,value in ipairs(lines) do if not line(value) then return nil end;total=total+#value end
-    if total>131072 or lines[1]~="SMINVENTORY1" or lines[2]~=folder or lines[3]~=build or
+    local legacy=lines[1]=="SMINVENTORY1"
+    if total>131072 or (not legacy and lines[1]~="SMINVENTORY2") or lines[2]~=folder or lines[3]~=build or
         (lines[8]~="true" and lines[8]~="false") then return nil end
     local n=number(lines[9],I.maxEntries)
     if not n or #lines~=9+n*8 then return nil end
@@ -52,6 +53,24 @@ function S.decode(lines,folder,build)
         s.entries[index]={fullType=lines[k+1],name=lines[k+2],icon=lines[k+3],group=tonumber(lines[k+4]),count=tonumber(lines[k+5]),w=tonumber(lines[k+6]),h=tonumber(lines[k+7]),equipped=lines[k+8]=="true"}
     end
     if not S.encode(s) then return nil end
+    if legacy then
+        -- V1 has no food-readiness evidence. Keep hands/weapons/armor and
+        -- resolved non-food (water) entries; food needs a fresh successful save.
+        -- Script lookups happen once at decode, never during drawing.
+        local entries={}
+        for _,entry in ipairs(s.entries) do
+            local keep=entry.group~=3
+            if not keep then
+                local ok,nonFood=pcall(function()
+                    local script=getScriptManager():FindItem(entry.fullType)
+                    return script and not script:isItemType(ItemType.FOOD)
+                end)
+                keep=ok and nonFood
+            end
+            if keep then entries[#entries+1]=entry end
+        end
+        s.entries=entries
+    end
     return s
 end
 -- Decoded summaries only; recheck identity and save policy on every hit.

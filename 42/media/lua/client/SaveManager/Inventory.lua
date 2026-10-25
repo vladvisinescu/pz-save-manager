@@ -37,7 +37,17 @@ function I.iconPath(value)
     return path:match("/(media/textures/.+)$") or path
 end
 
-function I.category(item)
+-- Capture food readiness while the real item/player exist. Menu previews must
+-- not recreate items or infer cooked/rotten state from a translated name.
+function I.isEdibleFood(item,player)
+    if item:getHungerChange()>=0 or
+        ((item:isIsCookable() or item:isbDangerousUncooked()) and not item:isCooked()) or
+        item:isBurnt() or item:isRotten() or (player and player:isKnownPoison(item)) then return false end
+    local script=item:getScriptItem()
+    return script and not script:isCantEat() or false
+end
+
+function I.category(item,player)
     if item:IsWeapon() then
         if not incidentalWeapons[item:getFullType()] then return 1 end
         return nil
@@ -52,7 +62,8 @@ function I.category(item)
         if (name:find("protection",1,true) or name:find("armor",1,true) or name:find("armour",1,true)) and
             (item:getScratchDefense()>0 or item:getBiteDefense()>0) then return 2 end
     end
-    if item:IsFood() or item:isPureWater(true) then return 3 end
+    if item:IsFood() then return I.isEdibleFood(item,player) and 3 or nil end
+    if item:isPureWater(true) then return 3 end
     if item:isWaterSource() and item:getCurrentUses()>0 then return 3 end
 end
 
@@ -84,7 +95,7 @@ function I.capture(player,folder)
             if item and not items[item] then
                 items[item]=true
                 local ok=pcall(function()
-                    local group=held[item] and 0 or I.category(item)
+                    local group=held[item] and 0 or I.category(item,player)
                     if not group then return end
                     local fullType=item:getFullType()
                     if not I.validFullType(fullType) then snapshot.truncated=true;return end
