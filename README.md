@@ -4,7 +4,7 @@ A standalone Build 42 single-player save browser, mod ID `PZSaveManager`.
 
 Enable **Save Manager** in the game's Mods screen, then select **Load** on the main menu. Load opens our Save Manager browser. This folder is already in the local Zomboid mods directory. Restart the game after enabling the mod if the menu has not refreshed.
 
-Load is the default highlighted main-menu entry when a controller connects. Press A to open Save Manager. There is no duplicate menu entry. The menu stays open at startup, and the in-game pause menu keeps its native default. Load remains available when the save list is empty.
+Load is the default highlighted main-menu entry when saves are available and a controller connects. Press A to open Save Manager. There is no duplicate menu entry. The menu stays open at startup, and the in-game pause menu keeps its native default. Load stays hidden when no saves are available. Deleting the last save hides Load and Continue and restores the native menu default.
 
 ## First version
 
