@@ -2,6 +2,8 @@ local realRequire=require
 require=function() end
 isDemo=function() return false end
 local keyHandler,modsHandler
+local extensionCleared=0
+SaveManagerSummaryStore={clearCache=function() extensionCleared=extensionCleared+1 end}
 local cacheCleared=0
 SaveManagerAppearanceStore={clearCache=function() cacheCleared=cacheCleared+1 end}
 local inventoryCleared,summaryCleared,uiCleared=0,0,0
@@ -43,7 +45,7 @@ MainScreen={
 }
 dofile('42/media/lua/client/SaveManager/Integration.lua')
 require=realRequire
-local m=setmetatable({loadOption=load,loadScreen=nativeScreen,width=1280,height=800}, {__index=MainScreen})
+local m=setmetatable({hasSaveFiles=true,loadOption=load,loadScreen=nativeScreen,width=1280,height=800}, {__index=MainScreen})
 m:instantiate()
 m:prerender();assert(rendered==1 and warmed==1)
 assert(m.defaultJoypadOption==load and load.visible)
@@ -51,6 +53,12 @@ m:onGainJoypadFocus({})
 assert(m.joypadButtons[m.joypadIndexY]~=nil)
 assert(m.joypadButtonsY[m.joypadIndexY][1]==load and load.joypadFocused)
 assert(#m.joypadButtonsY==2 and m.saveManagerOption==nil, 'Use the existing Load entry without duplicating it')
+local emptyLoad=option()
+emptyLoad:setVisible(false)
+local empty=setmetatable({hasSaveFiles=false,loadOption=emptyLoad,defaultJoypadOption=tutorial}, {__index=MainScreen})
+empty:instantiate()
+assert(not emptyLoad.visible, 'Load must stay hidden when no saves exist')
+assert(empty.defaultJoypadOption==tutorial, 'An empty menu must retain native controller focus')
 local pause=setmetatable({inGame=true,loadOption=load,defaultJoypadOption=tutorial}, {__index=MainScreen})
 pause:instantiate()
 assert(pause.defaultJoypadOption==tutorial, 'Pause-menu focus must remain native')
@@ -79,7 +87,7 @@ assert(resized==1, 'Hidden browser must receive resolution changes')
 m.loadScreen=browser;m:onResolutionChange()
 assert(resized==2, 'Active browser must resize once')
 MainScreen.instance=m;modsHandler()
-assert(inventoryCleared==1 and summaryCleared==1 and uiCleared==1)
+assert(inventoryCleared==1 and summaryCleared==1 and uiCleared==1 and extensionCleared==1)
 assert(cacheCleared==1, "Mod changes must invalidate decoded appearances")
 assert(browser.detailSave==nil and save.checked==nil and save.mapsAvailable==nil)
 assert(save.problem==nil and save.unavailable==nil)

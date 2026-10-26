@@ -128,16 +128,34 @@ function P.widget(save, snapshot, loadedIDs, x, y, width, height, existing)
             model = CharacterCreationAvatar:new(x, y, width, height)
             model:initialise(); model:instantiate()
             if SaveManagerDiagnostics then SaveManagerDiagnostics.count("widgetsCreated") end
-            local nativePrerender=model.prerender
             model.prerender=function(self,...)
                 if SaveManagerDiagnostics then SaveManagerDiagnostics.count("avatarDraws") end
-                return nativePrerender(self,...)
+                ISPanelJoypad.prerender(self,...)
+                local v=self.saveManagerViewport
+                self:drawRectBorder(v.x-2,v.y-2,v.width+4,v.height+4,1,0.3,0.3,0.3)
+                self:drawTextureScaled(self.avatarBackgroundTexture,v.x,v.y,v.width,v.height,1,0.4,0.4,0.4)
+                self:setStencilRect(v.x,v.y,v.width,v.height)
+            end
+            local nativeRender=model.render
+            model.render=function(self,...)
+                -- The 3D child queues its draw before the parent's render hook.
+                self:clearStencilRect()
+                return nativeRender(self,...)
+            end
+            -- Keep the full fixed viewport available for mouse dragging, even
+            -- while the character layer is partly or wholly off screen.
+            model.onMouseDown=function(_,mx,my)
+                return model.avatarPanel:onMouseDown(mx,my)
+            end
+            local nativeMouseDown=model.avatarPanel.onMouseDown
+            model.avatarPanel.onMouseDown=function(self,mx,my)
+                if SaveManagerPreviewMotion then SaveManagerPreviewMotion.cancelMotion(model) end
+                return nativeMouseDown(self,mx,my)
             end
             -- CharacterCreationAvatar already frames its model viewport.
             -- Suppress the inherited panel frame so only that border remains.
             model.background = false
-            -- Keep the native avatar renderer and camera. Its regular texture
-            -- backdrop needs no extra model, world, or per-frame scene work.
+            -- Keep the native avatar renderer and camera over a fixed backdrop.
             local backdrop=getTexture and getTexture("media/ui/SaveManager/PreviewRoomSafehouse.png")
             if backdrop then model.avatarBackgroundTexture=backdrop end
             model:removeChild(model.animCombo)
@@ -173,6 +191,7 @@ function P.resize(model,x,y,width,height)
     end
     local h=math.max(100,height-4)
     local w=width-4
+    model.saveManagerViewport={x=(width-w)/2,y=2,width=w,height=h}
     model.avatarPanel:setX((width-w)/2);model.avatarPanel:setY(2)
     model.avatarPanel:setWidth(w);model.avatarPanel:setHeight(h)
     local button=math.max(28,getTextManager():getFontHeight(UIFont.Small)+8)
@@ -180,6 +199,7 @@ function P.resize(model,x,y,width,height)
         control:setX((width-w)/2+(i==1 and 0 or w-button))
         control:setY(h+2-button);control:setWidth(button);control:setHeight(button)
     end
+    if SaveManagerPreviewMotion then SaveManagerPreviewMotion.position(model) end
 end
 
 return P

@@ -9,6 +9,8 @@ require = realRequire
 local B = SaveManagerBrowser
 local now=0
 getTimestampMs=function() return now end
+local summaryInvalidated={}
+SaveManagerSummaryStore={rows=function() return {} end,read=function() return nil end,write=function(folder,snapshot) assert(snapshot==nil);summaryInvalidated[#summaryInvalidated+1]=folder end}
 local invalidated={}
 local inventoryInvalidated={}
 SaveManagerInventoryStore={write=function(folder,snapshot)
@@ -97,7 +99,8 @@ b:onOptionMouseDown({internal='DELETE'})
 local modal=b.modal
 assert(modal.param1=='Sandbox/B' and modal.text:find(b:selectedSave().saveName or 'Sandbox/B',1,true), 'Delete confirmation must name its bound save')
 b.listbox.selected=1
-MainScreen={instance={loadOption=visible(true),latestSaveOption=visible(true)}}
+MainScreen={instance={hasSaveFiles=true,loadOption=visible(true),latestSaveOption=visible(true),survivalOption=visible(true)}}
+MainScreen.instance.defaultJoypadOption=MainScreen.instance.loadOption
 local deleted
 deleteSave=function(folder)
     deleted=folder
@@ -111,6 +114,7 @@ query='B';b:rebuild()
 assert(#b.listbox.items==0, 'A deleted save must not reappear after filtering')
 query='';b:rebuild()
 assert(#b.listbox.items==1)
+assert(MainScreen.instance.loadOption:isVisible() and MainScreen.instance.hasSaveFiles, 'Load stays available while saves remain')
 
 -- Keyboard shortcuts cannot navigate behind confirmation or fire while typing.
 Keyboard={KEY_DOWN=1,KEY_UP=2,KEY_S=3,KEY_DELETE=4,KEY_ESCAPE=5}
@@ -141,7 +145,9 @@ assert(#invalidated==1,'Failed or cancelled deletion must not invalidate an appe
 deleteSave=function() disk={} end
 b:onDeleteModalClick({internal='YES'},'Sandbox/A')
 assert(#b.saves==0 and #b.listbox.items==0)
-assert(MainScreen.instance.loadOption:isVisible(), 'Load must still open the empty browser')
+assert(not MainScreen.instance.loadOption:isVisible(), 'Load must hide after deleting the last save')
+assert(not MainScreen.instance.hasSaveFiles)
+assert(MainScreen.instance.defaultJoypadOption==MainScreen.instance.survivalOption, 'Controller focus must fall back to New Game')
 assert(not MainScreen.instance.latestSaveOption:isVisible())
 
 -- Build the browser with no inherited configuration controls at all. The
@@ -322,3 +328,5 @@ assert(refreshed)
 loading=false;preview.modScreen=nil;preview:updateAppearance(save)
 assert(avatar.visible and preview.hasAppearance, 'The existing model must resume after a normal overlay close')
 print('Preview refresh and native widget resume after overlay close checks passed')
+
+assert(#summaryInvalidated==#inventoryInvalidated, "confirmed deletion must invalidate summary sidecars alongside inventory")

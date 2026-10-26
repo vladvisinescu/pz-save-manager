@@ -1,0 +1,3 @@
+name=Save Summary API Example
+id=SaveSummaryExample
+require=PZSaveManager

@@ -136,6 +136,8 @@ CharacterCreationAvatar={new=function() error('renderer unavailable') end}
 assert(P.widget(save,snapshot,{},0,0,200,300)==nil)
 -- Native UI models register listeners. Selection changes must reuse one model.
 local allocations=0
+local draws={}
+ISPanelJoypad={prerender=function() draws[#draws+1]='panel' end}
 local function control()
     local result={}
     for _,name in ipairs({'X','Y','Width','Height','AnchorLeft','AnchorRight','AnchorTop','AnchorBottom','Direction','DoRandomExtAnimations'}) do
@@ -153,6 +155,12 @@ CharacterCreationAvatar.new=function()
     o.initialise=function() end;o.instantiate=function() end;o.removeChild=function(self,c) assert(c==self.animCombo) end
     o.setFacePreview=function() end
     o.setSurvivorDesc=function(self,desc) self.descriptor=desc end
+    o.render=function() draws[#draws+1]='focus' end
+    o.drawRectBorder=function(_,x,y,w,h) draws[#draws+1]={'border',x,y,w,h} end
+    o.drawTextureScaled=function(_,texture,x,y,w,h) draws[#draws+1]={'background',x,y,w,h} end
+    o.setStencilRect=function(_,x,y,w,h) draws[#draws+1]={'clip',x,y,w,h} end
+    o.clearStencilRect=function() draws[#draws+1]='unclip' end
+    o.avatarPanel.onMouseDown=function(self) self.mouseDown=true;return true end
     return o
 end
 local widget=assert(P.widget(save,snapshot,{},12,12,230,420))
@@ -164,5 +172,20 @@ assert(allocations==1 and widget.descriptor==previous and constructed==previousD
 assert(widget.avatarPanel.Width<=widget.Width and widget.avatarPanel.Height<=widget.Height)
 assert(P.widget(save,snapshot,{'ClothingMod'},12,12,240,440,widget)==widget)
 assert(allocations==1)
+-- Moving the child must not move the backdrop, border or clip. Native child
+-- rendering happens between the parent's prerender/render callbacks.
+widget.avatarPanel:setX(100);widget.avatarPanel:setY(-50)
+widget:prerender();draws[#draws+1]='character';widget:render()
+assert(draws[1]=='panel' and draws[2][1]=='border' and draws[3][1]=='background')
+assert(draws[3][2]==2 and draws[3][3]==2 and draws[3][4]==236 and draws[3][5]==436)
+assert(draws[4][1]=='clip' and draws[4][2]==2 and draws[4][3]==2)
+assert(draws[5]=='character' and draws[6]=='unclip' and draws[7]=='focus')
+local cancelled=0
+SaveManagerPreviewMotion={cancelMotion=function(model)
+    assert(model==widget);cancelled=cancelled+1
+end}
+assert(widget:onMouseDown(20,20) and widget.avatarPanel.mouseDown and cancelled==1,
+    'The fixed parent must forward dragging and cancel travel through the native model input')
+SaveManagerPreviewMotion=nil
 require=realRequire
 print('Best-effort appearance reconstruction, omissions and native renderer fallback checks passed')

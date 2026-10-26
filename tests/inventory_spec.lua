@@ -23,6 +23,13 @@ local function item(kind,fullType,name)
     local o={kind=kind,fullType=fullType,name=name or fullType,weight=0.5,bullet=0}
     function o:IsWeapon() return self.kind=='weapon' end
     function o:IsFood() return self.kind=='food' end
+    function o:getHungerChange() return self.hunger or -0.1 end
+    function o:isIsCookable() return self.cookable or false end
+    function o:isbDangerousUncooked() return self.dangerous or false end
+    function o:isCooked() return self.cooked or false end
+    function o:isBurnt() return self.burnt or false end
+    function o:isRotten() return self.rotten or false end
+    function o:getScriptItem() return {isCantEat=function() return self.cantEat or false end} end
     function o:getDisplayCategory() return self.category end
     function o:getBulletDefense() return self.bullet end
     function o:getScratchDefense() return self.scratch or 0 end
@@ -78,6 +85,7 @@ local root=container({rifle,pistol,vest,helmet,shirt,food,bag,empty,tool})
 local cycle=item('bag','Base.Cycle');cycle.inventory=root
 bag.inventory=container({food2,water,rifle,cycle})
 local player={isDead=function() return false end,
+    isKnownPoison=function(_,value) return value.knownPoison or false end,
     getPrimaryHandItem=function() return nil end,getSecondaryHandItem=function() return nil end,
     getDescriptor=function() return {getForename=function() return 'Ada' end,getSurname=function() return 'Lovelace' end} end,
     getInventory=function() return root end,
@@ -93,6 +101,42 @@ assert(capture.entries[1].w==4 and capture.entries[1].h==2)
 -- Exclusions apply before stack limits, including nested bags, without making
 -- an intentionally filtered capture partial. Held incidental items still win.
 local savedRoot=root
+-- Food readiness uses native state, including modded/renamed items. Raw and
+-- cooked copies sharing a type/name must not inflate the same visible stack.
+local raw=item('food','Mod.Meat','Dinner');raw.cookable=true
+local cooked=item('food','Mod.Meat','Dinner');cooked.cookable=true;cooked.cooked=true
+local cooked2=item('food','Mod.Meat','Dinner');cooked2.cookable=true;cooked2.cooked=true
+local hiddenFood={raw}
+for _,flag in ipairs({'dangerous','burnt','rotten','cantEat','knownPoison'}) do
+    local value=item('food','Mod.'..flag);value[flag]=true
+    hiddenFood[#hiddenFood+1]=value
+    assert(I.category(value,player)==nil,flag..' food must be hidden')
+end
+for _,hunger in ipairs({0,0.1}) do
+    local value=item('food','Mod.Inedible');value.hunger=hunger
+    hiddenFood[#hiddenFood+1]=value
+    assert(I.category(value,player)==nil,'Non-nourishing food must be hidden')
+end
+local dangerousCooked=item('food','Mod.Cooked');dangerousCooked.dangerous=true;dangerousCooked.cooked=true
+assert(I.category(dangerousCooked,player)==3 and I.category(food,player)==3)
+local provisions=item('bag','Mod.Provisions');provisions.inventory=container(hiddenFood)
+root=container({raw,cooked,cooked2,food,water,provisions})
+local foodCapture=I.capture(player,folder)
+assert(#foodCapture.entries==3 and not foodCapture.truncated)
+local foodCounts={}
+for _,entry in ipairs(foodCapture.entries) do foodCounts[entry.fullType]=entry.count end
+assert(foodCounts['Mod.Meat']==2 and foodCounts['Base.Apple']==1 and foodCounts['Base.WaterBottle']==1)
+local rawOnly={}
+for n=1,300 do local value=item('food','Mod.Raw'..n);value.cookable=true;rawOnly[n]=value end
+provisions.inventory=container(rawOnly);root=container({provisions,food})
+foodCapture=I.capture(player,folder)
+assert(#foodCapture.entries==1 and not foodCapture.truncated,'Filtered food must not consume stack capacity')
+player.getPrimaryHandItem=function() return raw end
+foodCapture=I.capture(player,folder)
+assert(#foodCapture.entries==2 and foodCapture.entries[1].group==0 and foodCapture.entries[1].fullType==raw.fullType,
+    'In hands must keep its existing category exemption')
+player.getPrimaryHandItem=function() return nil end
+root=savedRoot
 local pen=item('weapon','Base.Pen','Pen')
 local capGun=item('weapon','Base.Revolver_CapGun','Cap gun')
 local stationery={}
@@ -170,9 +214,38 @@ save.players[2]={name='Ada Lovelace',sqlID=2,isDead=false};assert(not I.validIde
 save.players[1].isDead=true;assert(not I.validIdentity(save,capture));save.players[1].isDead=false
 capture.build=build;capture.saveDate=date;capture.capturedAt='1792250000'
 local lines=assert(S.encode(capture))
+assert(lines[1]=='SMINVENTORY2')
 assert(#S.decode(lines,folder,build).entries==6)
 assert(not S.decode(lines,'Sandbox/Other',build) and not S.decode(lines,folder,'other'))
 local function copy(t) local o={};for k,v in pairs(t) do o[k]=v end;return o end
+-- Legacy food has no recorded cooking/spoilage state. Do not guess from names
+-- or instantiate items; retain water and other categories until recapture.
+local legacyLines=copy(lines);legacyLines[1]='SMINVENTORY1'
+local scriptReads=0
+ItemType={FOOD='food'}
+getScriptManager=function() return {FindItem=function(_,fullType)
+    scriptReads=scriptReads+1
+    return {isItemType=function(_,kind) assert(kind==ItemType.FOOD);return fullType=='Base.Apple' end}
+end} end
+local legacy=assert(S.decode(legacyLines,folder,build))
+assert(#legacy.entries==5 and scriptReads==2 and not legacy.truncated)
+for _,entry in ipairs(legacy.entries) do assert(entry.fullType~='Base.Apple') end
+assert(#assert(S.decode(assert(S.encode(legacy)),folder,build)).entries==5,'Re-encoding must not restore legacy food')
+getScriptManager=function() return {FindItem=function() return nil end} end
+assert(#assert(S.decode(legacyLines,folder,build)).entries==4,'Unresolved legacy food/water must be hidden')
+getScriptManager=function() error('unavailable scripts') end
+assert(#assert(S.decode(legacyLines,folder,build)).entries==4,'A failed legacy lookup must preserve other groups')
+local brokenLegacy=copy(legacyLines);brokenLegacy[13]='4'
+assert(not S.decode(brokenLegacy,folder,build),'Validate legacy entries before filtering')
+local legacyHeld=copy(capture);legacyHeld.entries={{fullType=raw.fullType,name='Dinner',icon='Item_Meat',group=0,count=1,w=2,h=1,equipped=true}}
+local legacyHeldLines=assert(S.encode(legacyHeld));legacyHeldLines[1]='SMINVENTORY1'
+assert(#assert(S.decode(legacyHeldLines,folder,build)).entries==1,'Legacy held food keeps the hands exemption')
+local unknownVersion=copy(lines);unknownVersion[1]='SMINVENTORY3'
+assert(not S.decode(unknownVersion,folder,build))
+local savedScriptManager=getScriptManager
+getScriptManager=function() error('V2 must not inspect scripts') end
+assert(#assert(S.decode(lines,folder,build)).entries==6)
+getScriptManager=savedScriptManager
 local modded=copy(capture);modded.entries={copy(capture.entries[1]),copy(capture.entries[2])}
 modded.entries[1].fullType=guards.fullType
 local moddedLines=assert(S.encode(modded),'Hyphenated IDs must not invalidate the whole inventory')

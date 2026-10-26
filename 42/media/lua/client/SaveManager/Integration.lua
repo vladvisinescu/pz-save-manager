@@ -33,9 +33,8 @@ end
 local instantiate = MainScreen.instantiate
 function MainScreen:instantiate()
     instantiate(self)
-    if self.inGame or not self.loadOption then return end
-    -- Keep the browser available even with no saves and let native controller
-    -- navigation select the existing Load row without adding another menu item.
+    if self.inGame or not self.loadOption or not self.hasSaveFiles then return end
+    -- Select the existing Load row only when saves are available.
     self.loadOption:setVisible(true)
     self.defaultJoypadOption = self.loadOption
 end
@@ -68,6 +67,7 @@ end
 Events.OnModsModified.Add(function()
     SaveManagerAppearanceStore.clearCache()
     SaveManagerInventoryStore.clearCache()
+    if SaveManagerSummaryStore then SaveManagerSummaryStore.clearCache() end
     SaveManagerSummary.clearCache()
     SaveManagerUI.clearCache()
     if MainScreen.instance then MainScreen.instance.saveManagerWarmup=nil end

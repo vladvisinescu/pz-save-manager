@@ -7,6 +7,7 @@ require "SaveManager/ModScreen"
 require "SaveManager/UI"
 require "SaveManager/AppearanceStore"
 require "SaveManager/InventoryStore"
+require "SaveManager/SummaryStore"
 require "SaveManager/InventoryPanel"
 require "SaveManager/PreviewMotion"
 require "SaveManager/PreviewDance"
@@ -21,6 +22,7 @@ local function detailRows(browser,save)
     local cache=browser.detailRowsCache
     if cache and cache.save==save and cache.width==width and cache.font==font and
         cache.summary==browser.characterSummary and cache.icon==browser.summaryWeaponIcon and
+        cache.extensions==browser.extensionSummary and cache.extensionSource==SaveManagerSummaryStore and
         cache.source==SaveManagerSummary and cache.difficulty==(save and save.difficulty) and
         cache.players==(save and save.players) then return cache.rows,cache.quiet end
     local rows=M.detailRows(save)
@@ -28,7 +30,11 @@ local function detailRows(browser,save)
     local quiet=SaveManagerSummary and SaveManagerSummary.rows(browser.characterSummary,width,browser.summaryWeaponIcon) or {}
     local count=#quiet
     for _,row in ipairs(rows) do quiet[#quiet+1]=row end
+    if SaveManagerSummaryStore then
+        for _,row in ipairs(SaveManagerSummaryStore.rows(browser.extensionSummary)) do quiet[#quiet+1]=row end
+    end
     browser.detailRowsCache={save=save,width=width,font=font,summary=browser.characterSummary,
+        extensions=browser.extensionSummary,extensionSource=SaveManagerSummaryStore,
         icon=browser.summaryWeaponIcon,source=SaveManagerSummary,difficulty=save and save.difficulty,
         players=save and save.players,rows=quiet,quiet=count}
     return quiet,count
@@ -128,12 +134,14 @@ end
 
 function B:layout()
     local p, top, bottom = 16, 100, self.height - 84
-    local left = math.floor((self.width - p * 3) * 0.43)
+    local originalLeft = math.floor((self.width - p * 3) * 0.43)
+    local left = math.floor((self.width - p * 3) * 0.23)
+    self.previewExtraWidth = originalLeft - left
     local labelWidth = SaveManagerUI.measure(UIFont.Medium, self.searchLabel.name)
-    local sortWidth = math.min(185, math.floor(left * 0.38))
+    local sortWidth = math.min(185, math.floor(originalLeft * 0.38))
     bounds(self.searchLabel, p, 56, labelWidth, 28)
-    bounds(self.searchEntry, p + labelWidth + 12, 54, left - labelWidth - sortWidth - 24, 30)
-    bounds(self.sortBox, p + left - sortWidth, 54, sortWidth, 30)
+    bounds(self.searchEntry, p + labelWidth + 12, 54, originalLeft - labelWidth - sortWidth - 24, 30)
+    bounds(self.sortBox, p + originalLeft - sortWidth, 54, sortWidth, 30)
     bounds(self.closeButton, self.width - p - 40, 10, 40, 40)
     bounds(self.listbox, p, top, left, bottom - top)
     bounds(self.infoPanel, p * 2 + left, top, self.width - left - p * 3, bottom - top)
@@ -164,20 +172,24 @@ end
 
 function B:layoutDetails()
     local w, h = self.infoPanel.width, self.infoPanel.height
+    -- Give the preview exactly the space freed by the narrower save list.
+    -- Size against the original pane so its height and right-hand content stay put.
+    local extra = self.previewExtraWidth or 0
+    local originalWidth = w - extra
     local save = self:selectedSave()
     local survivorLine = showRoster(self,save) and 1 or 0
     local small = getTextManager():getFontHeight(UIFont.Small)
     self.metadataY=20+getTextManager():getFontHeight(UIFont.Medium)+small+12
-    self.previewSize = math.min(256, math.floor(h * 0.43), math.floor(w * 0.43))
+    self.previewSize = math.min(256, math.floor(h * 0.43), math.floor(originalWidth * 0.43)) + extra
     if self.hasAppearance or self.modelAvailable then
         local height=math.max(180,h-36-(survivorLine+#warnings(self,save))*(small+6))
-        self.previewSize=math.min(math.floor(w*0.46),math.floor(height/2)+20)
+        self.previewSize=math.min(math.floor(originalWidth*0.46),math.floor(height/2)+20)+extra
         self.previewHeight=height
         if self.avatar then SaveManagerAppearance.resize(self.avatar,12,12,self.previewSize,height) end
         self.detailsY=math.max(height+20,self.metadataY+#detailRows(self,save)*(small+6)+12)
     else
-        self.previewHeight=self.previewSize
-        self.detailsY = math.max(self.previewSize + 68, self.metadataY + #detailRows(self,save) * (small + 6) + 12)
+        self.previewHeight=self.previewSize-extra
+        self.detailsY = math.max(self.previewHeight + 68, self.metadataY + #detailRows(self,save) * (small + 6) + 12)
     end
     if self.inventoryPanel then
         local footerLines=survivorLine+#warnings(self,save)
@@ -400,6 +412,7 @@ function B:drawDetails(panel)
         save.checked = true
         -- Keep only the selected preview referenced by this screen.
         self.preview=nil;self.previewFolder=nil;self.detailRowsCache=nil
+        self.extensionSummary=not save.problem and SaveManagerSummaryStore and SaveManagerSummaryStore.read(save) or nil
         self:updateAppearance(save)
         self:loadFallback(save)
         if self.inventoryPanel then
@@ -411,12 +424,12 @@ function B:drawDetails(panel)
     self:retryAppearance(save)
     self:updateAppearanceCover()
     local size = self.previewSize
-    panel:drawRect(12, 12, size, size, 1, 0.035, 0.045, 0.05)
+    panel:drawRect(12, 12, size, self.previewHeight, 1, 0.035, 0.045, 0.05)
     if not self.modelAvailable and not self.hasAppearance and self.preview then
-        local scale = math.min(size / self.preview:getWidth(), size / self.preview:getHeight())
+        local scale = math.min(size / self.preview:getWidth(), self.previewHeight / self.preview:getHeight())
         local w, h = self.preview:getWidth() * scale, self.preview:getHeight() * scale
-        panel:drawTextureScaled(self.preview, 12 + (size - w) / 2, 12 + (size - h) / 2, w, h, 1, 1, 1, 1)
-    elseif not self.modelAvailable and not self.hasAppearance then clipped(panel, "No preview", 24, size / 2, size - 24, UIFont.Small) end
+        panel:drawTextureScaled(self.preview, 12 + (size - w) / 2, 12 + (self.previewHeight - h) / 2, w, h, 1, 1, 1, 1)
+    elseif not self.modelAvailable and not self.hasAppearance then clipped(panel, "No preview", 24, self.previewHeight / 2, size - 24, UIFont.Small) end
     local x, width = size + 28, panel.width - size - 40
     local survivor=M.primaryCharacter(save)
     SaveManagerUI.characterHeading(panel,M.characterName(save),save.gameMode,survivor and survivor.isDead,x,14,width)
@@ -557,10 +570,17 @@ function B:onDeleteModalClick(button, folder)
         else
             SaveManagerAppearanceStore.write(folder,nil)
             SaveManagerInventoryStore.write(folder,nil)
+            if SaveManagerSummaryStore then SaveManagerSummaryStore.write(folder,nil) end
         end
         self:setSaveGamesList()
         if #self.saves == 0 then
-            MainScreen.instance.latestSaveOption:setVisible(false)
+            local main = MainScreen.instance
+            main.hasSaveFiles = false
+            main.loadOption:setVisible(false)
+            main.latestSaveOption:setVisible(false)
+            if main.defaultJoypadOption == main.loadOption then
+                main.defaultJoypadOption = main.survivalOption
+            end
         end
     end
     if self.joyfocus then
