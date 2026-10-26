@@ -191,6 +191,12 @@ function B:layoutDetails()
         self.previewHeight=self.previewSize-extra
         self.detailsY = math.max(self.previewHeight + 68, self.metadataY + #detailRows(self,save) * (small + 6) + 12)
     end
+    self.brandingY=self.metadataY
+    local brandHeight=SaveManagerUI.brandBadges(nil,save and save.brands,0,0,w-self.previewSize-40)
+    if brandHeight>0 then
+        self.metadataY=self.metadataY+brandHeight+12
+        self.detailsY=math.max(self.detailsY,self.metadataY+#detailRows(self,save)*(small+6)+12)
+    end
     if self.inventoryPanel then
         local footerLines=survivorLine+#warnings(self,save)
         self.detailsY=math.max(self.detailsY,h-12-footerLines*(small+6))
@@ -352,7 +358,14 @@ function B.drawSave(list, y, row)
     local survivor=M.primaryCharacter(save)
     SaveManagerUI.characterHeading(list,M.characterName(save),save.gameMode,survivor and survivor.isDead,12,y+12,w)
     local dateY = y + 18 + getTextManager():getFontHeight(UIFont.Medium)
-    clipped(list, string.upper(save.lastPlayed), 12, dateY, w, UIFont.Small, 0.49, 0.55, 0.51)
+    local brands=save.brands or {}
+    local marksWidth=#brands>0 and #brands*8+8 or 0
+    clipped(list, string.upper(save.lastPlayed), 12, dateY, math.max(0,w-marksWidth), UIFont.Small, 0.49, 0.55, 0.51)
+    for index,brand in ipairs(brands) do
+        local c=brand.color
+        list:drawRect(12+w-#brands*8+(index-1)*8,dateY+getTextManager():getFontHeight(UIFont.Small)/2-3,
+            3,6,0.8,c[1],c[2],c[3])
+    end
     list:drawRectBorder(0, y, list.width, list.itemheight, 0.25, 0.6, 0.6, 0.6)
     return y + list.itemheight
 end
@@ -434,6 +447,7 @@ function B:drawDetails(panel)
     local survivor=M.primaryCharacter(save)
     SaveManagerUI.characterHeading(panel,M.characterName(save),save.gameMode,survivor and survivor.isDead,x,14,width)
     clipped(panel,save.lastPlayed,x,20+getTextManager():getFontHeight(UIFont.Medium),width,UIFont.Small,0.49,0.55,0.51)
+    SaveManagerUI.brandBadges(panel,save.brands,x,self.brandingY,width)
     local line = getTextManager():getFontHeight(UIFont.Small) + 6
     local rows,quiet=detailRows(self,save)
     for index,detail in ipairs(rows) do

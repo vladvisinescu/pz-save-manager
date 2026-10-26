@@ -1,6 +1,31 @@
 SaveManagerModel = {}
 local M = SaveManagerModel
 
+-- Saved membership, independent of global enablement, installed metadata and
+-- other mods' Lua. Keep upstream RV Interior separate from the author's fork.
+local brands = {
+    {ids={"ZomBoy"},name="Zom-Boy",color={0.56,0.72,0.59}},
+    {ids={"RVInteriorRepair"},name="Nomad Wheels",color={0.72,0.65,0.49}},
+    {ids={"KnoxDeck","RadialReach"},name="Knox Deck",color={0.54,0.66,0.75}},
+}
+function M.brands(save)
+    local result = {}
+    if not save or not save.activeMods then return result end
+    local ok, membership = pcall(function()
+        local ids = save.activeMods:getMods()
+        local found = {}
+        for i = 0, ids:size() - 1 do found[ids:get(i)] = true end
+        return found
+    end)
+    if not ok then return result end
+    for _, brand in ipairs(brands) do
+        for _, id in ipairs(brand.ids) do
+            if membership[id] then result[#result+1] = brand; break end
+        end
+    end
+    return result
+end
+
 function M.primaryCharacter(save)
     local living, named
     for _, player in ipairs(save.players or {}) do
@@ -66,6 +91,8 @@ function M.discover()
             metadataDate = info.lastPlayed,
             readError = not ok,
         }
+        -- Discovery is also rerun after Apply; renders never resolve mods.
+        saves[#saves].brands = M.brands(saves[#saves])
     end
     return saves
 end

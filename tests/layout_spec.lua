@@ -359,3 +359,70 @@ for _,size in ipairs({16,22}) do
     assert(historical==3, 'Historical values are rendered through existing clipped text rows')
 end
 print('Bounded historical extension rows retain Deck metadata/inventory containment')
+
+-- The three quiet brands wrap above metadata without touching preview,
+-- inventory, warning/footer areas, or the save list's date.
+local ids={'ZomBoy','RVInteriorRepair','KnoxDeck','RadialReach'}
+save.brands=SaveManagerModel.brands({activeMods={getMods=function() return {
+    size=function() return #ids end,get=function(_,i) return ids[i+1] end,
+} end}})
+getTextManager=function() return {
+    getFontHeight=function(_,font) return font=='medium' and fontSize+4 or fontSize end,
+    MeasureStringX=function(_,font,value) return #value*fontSize/2 end,
+} end
+SaveManagerUI.clearCache()
+b.preview=nil
+for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
+    sw,sh=resolution[1],resolution[2]
+    for _,size in ipairs({16,22}) do
+        fontSize=size
+        for _,appearance in ipairs({false,true}) do
+            b.modelAvailable=appearance;b.hasAppearance=appearance
+            save.problem='Missing maps: Example';save.unavailable=2
+            b:onResolutionChange();flush(b)
+            local badgeCount,brandLabels=0,0
+            b.infoPanel.drawRectBorder=function(_,x,y,w,h)
+                badgeCount=badgeCount+1
+                assert(x>=b.previewSize+28 and x+w<=b.infoPanel.width-12)
+                assert(y>=b.brandingY and y+h<b.metadataY)
+            end
+            b.infoPanel.drawText=function(_,value,x,y,r,g,blue,a,font)
+                for _,brand in ipairs(save.brands) do
+                    if value==brand.name then
+                        brandLabels=brandLabels+1
+                        assert(y>=b.brandingY and y+size<b.metadataY)
+                        assert(r<0.8 and font==UIFont.Small)
+                    end
+                end
+            end
+            b:drawDetails(b.infoPanel)
+            assert(badgeCount==3 and brandLabels==3, 'Each family gets one complete badge, even when both old and new IDs are saved')
+            contained(b.inventoryPanel,b.infoPanel)
+            assert(b.inventoryPanel.y>=b.metadataY and b.inventoryPanel.y+b.inventoryPanel.height<=b.detailsY)
+            assert(b.detailsY+3*(size+6)<=b.infoPanel.height)
+            local marks=0
+            b.listbox.drawRectBorder=function() end
+            b.listbox.drawRect=function(_,x,y,w,h)
+                if w==3 then
+                    marks=marks+1
+                    assert(x>=12 and x+w<=b.listbox.width-24)
+                    assert(y>=0 and y+h<b.listbox.itemheight)
+                end
+            end
+            b.listbox.itemheight=math.max(72,2*size+32)
+            b.listbox.drawText=function(_,value,x,y,r,g,blue,a,font)
+                if y==18+getTextManager():getFontHeight(UIFont.Medium) then
+                    assert(x+SaveManagerUI.measure(font,value)<=b.listbox.width-36-32+12)
+                end
+            end
+            SaveManagerBrowser.drawSave(b.listbox,0,{item=save,index=2})
+            assert(marks==3)
+        end
+    end
+end
+assert(SaveManagerUI.brandBadges(nil,{},0,0,200)==0)
+assert(SaveManagerUI.brandBadges(nil,save.brands,0,0,0)==0)
+local brandedY=b.metadataY
+save.brands={};b:layoutDetails()
+assert(b.metadataY<brandedY, 'Removing all branded mods restores the original compact header')
+print('Saved-mod branding, wrapping, font scaling, date separation and pane containment checks passed')

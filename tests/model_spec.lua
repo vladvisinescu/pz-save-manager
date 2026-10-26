@@ -53,4 +53,29 @@ assert(discovered[2].readError and discovered[3].readError)
 assert(discovered[4].lastPlayed == 'Unknown last played date')
 assert(discovered[5].lastPlayed == 'Unknown last played date')
 assert(#M.filter(discovered, '', 2) == 5)
+
+-- Branding follows exact saved IDs, including renamed Radial Reach saves.
+-- It must not resolve installed mods, execute providers or read global enables.
+local function membership(ids)
+    return {getMods=function() return {size=function() return #ids end,get=function(_,i) return ids[i+1] end} end}
+end
+getModInfoByID=function() error('Brand detection must not query installed metadata') end
+getActivatedMods=function() error('Brand detection must not use global enablement') end
+local brandSave={activeMods=membership({'KnoxDeck','ZomBoy','RVInteriorRepair','RadialReach','ZomBoy'})}
+local brands=M.brands(brandSave)
+assert(#brands==3 and brands[1].name=='Zom-Boy' and brands[2].name=='Nomad Wheels' and brands[3].name=='Knox Deck')
+assert(#M.brands({activeMods=membership({'RadialReach'})})==1)
+assert(#M.brands({activeMods=membership({'RV_Interior_MP','RV_Interior_Vanilla','ZomBoyAPIDemo','ZomBoyVector9',
+    'KnoxDeckExample','ZomBoyExtra','zomboy','DeckHotbarTouch'})})==0, 'Other mods and upstream RV Interior must not receive these brands')
+assert(#M.brands(nil)==0 and #M.brands({})==0)
+assert(#M.brands({activeMods={getMods=function() error('unreadable') end}})==0)
+local savedIDs={'ZomBoy'}
+getFullSaveDirectoryTable=function() return {'branded','plain'} end
+getSaveInfo=function(folder) return {activeMods=membership(folder=='branded' and savedIDs or {})} end
+local firstDiscovery=M.discover()
+assert(#firstDiscovery[1].brands==1 and #firstDiscovery[2].brands==0)
+savedIDs={'RVInteriorRepair','KnoxDeck'}
+local refreshed=M.discover()
+assert(#refreshed[1].brands==2 and refreshed[1].brands[1].name=='Nomad Wheels')
+assert(#firstDiscovery[1].brands==1 and #refreshed[2].brands==0, 'A refresh must replace membership without leaking between saves')
 print('Save Manager model checks passed')
