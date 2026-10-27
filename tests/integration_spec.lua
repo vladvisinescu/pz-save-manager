@@ -2,6 +2,8 @@ local realRequire=require
 require=function() end
 isDemo=function() return false end
 local keyHandler,modsHandler
+local menuHandler,scans=nil,0
+SaveManagerNewMods={scan=function() scans=scans+1 end}
 local extensionCleared=0
 SaveManagerSummaryStore={clearCache=function() extensionCleared=extensionCleared+1 end}
 local cacheCleared=0
@@ -12,6 +14,7 @@ SaveManagerSummary={clearCache=function() summaryCleared=summaryCleared+1 end}
 SaveManagerUI={clearCache=function() uiCleared=uiCleared+1 end}
 LoadGameScreen={OnKeyPressed=function() end}
 Events={
+    OnMainMenuEnter={Add=function(fn) menuHandler=fn end},
     OnKeyPressed={Remove=function() end,Add=function(fn) keyHandler=fn end},
     OnModsModified={Add=function(fn) modsHandler=fn end},
 }
@@ -87,6 +90,7 @@ assert(resized==1, 'Hidden browser must receive resolution changes')
 m.loadScreen=browser;m:onResolutionChange()
 assert(resized==2, 'Active browser must resize once')
 MainScreen.instance=m;modsHandler()
+menuHandler();assert(scans==2, 'Mod changes and main-menu entry must scan installed IDs')
 assert(inventoryCleared==1 and summaryCleared==1 and uiCleared==1 and extensionCleared==1)
 assert(cacheCleared==1, "Mod changes must invalidate decoded appearances")
 assert(browser.detailSave==nil and save.checked==nil and save.mapsAvailable==nil)

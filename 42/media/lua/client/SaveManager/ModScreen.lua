@@ -6,10 +6,14 @@ require "ISUI/ISTextEntryBox"
 require "SaveManager/ModSession"
 require "SaveManager/UI"
 require "SaveManager/PresetScreen"
+require "SaveManager/NewModsScreen"
 
 SaveManagerModScreen = ISPanelJoypad:derive("SaveManagerModScreen")
 local P = SaveManagerModScreen
 local text, rect = SaveManagerUI.clipped, SaveManagerUI.bounds
+local function arrivalsOpen(screen)
+    return screen.newModsScreen and screen.newModsScreen:isVisible()
+end
 function P:new(browser)
     local o=ISPanelJoypad.new(self,0,0,math.floor(browser.width*0.9),math.floor(browser.height*0.9))
     o.browser=browser
@@ -69,6 +73,7 @@ function P:createChildren()
     self.filterButton:addOption("All mods")
     self.filterButton:addOption("Problems")
     self.filterButton:addOption("Pending changes")
+    self.filterButton:addOption("New mods")
     self:addChild(self.filterButton)
     self.search.tooltip="Search mods by name or ID"
     self.detailPanel=ISPanelJoypad:new(0,0,100,100)
@@ -86,6 +91,9 @@ function P:createChildren()
     self.presetScreen=SaveManagerPresetScreen:new(self)
     self.presetScreen:initialise();self:addChild(self.presetScreen)
     self.presetScreen:setVisible(false)
+    self.newModsScreen=SaveManagerNewModsScreen:new(self)
+    self.newModsScreen:initialise();self:addChild(self.newModsScreen)
+    self.newModsScreen:setVisible(false)
     self:layout()
 end
 function P:layout()
@@ -110,15 +118,19 @@ function P:layout()
     rect(self.applyButton,self.width-20-buttonWidth,self.height-66,buttonWidth,46)
     rect(self.reviewButton,self.applyButton.x-buttonWidth-16,self.height-66,buttonWidth,46)
     if self.presetScreen then self.presetScreen:layout() end
+    if self.newModsScreen then self.newModsScreen:layout() end
 end
 function P:open(save,data)
     self.save=save;self.filter=1;self.error=nil;self.notice=nil
+    if self.newModsScreen then self.newModsScreen:setVisible(false) end
     self.filterButton.selected=1
     self.search:setText("")
     self.session=nil
     self.list:clear()
     self.imageID=nil;self.image=nil
     self.session,self.error=SaveManagerModSession.new(save.folder,self)
+    self.notice=self.session and self.session.trackingError
+    if self.session and self.session.newModsPopup and #self.session:rows("",5)>0 then self.filter=5 end
     self.toggleButton:setEnable(false);self.applyButton:setEnable(false);self.reviewButton:setEnable(false)
     self.workshopButton:setEnable(false)
     self:refresh()
@@ -126,6 +138,7 @@ function P:open(save,data)
     self:layout()
     self:setCapture(true)
     self:setVisible(true,data)
+    if self.session and self.session.newModsPopup then self.newModsScreen:open() end
 end
 function P:updateView()
     if self.session and self.session.batching then return end
@@ -176,7 +189,12 @@ function P.drawRow(list,y,item)
         list:drawTextureScaled(list.statusDot,10,y+(list.itemheight-28)/2,28,28,1,
             row.active and 0.43 or 0.40,row.active and 0.62 or 0.43,row.active and 0.46 or 0.41)
     end
-    text(list,row.name,46,y+6,list.width-68,UIFont.Medium)
+    local badgeWidth=row.isNew and SaveManagerUI.measure(UIFont.Small,"NEW")+12 or 0
+    if row.isNew then
+        list:drawRect(2,y+6,3,list.itemheight-12,0.85,0.70,0.78,0.55)
+        text(list,"NEW",list.width-22-badgeWidth,y+8,badgeWidth,UIFont.Small,0.70,0.78,0.55)
+    end
+    text(list,row.name,46,y+6,list.width-68-badgeWidth,UIFont.Medium)
     local status=not row.available and "Unavailable" or (row.data.isIncompatible and "Conflicts with an enabled mod" or "Installed")
     local state=row.active and "Enabled" or "Disabled"
     if list.showChanges then state=row.changed and (row.active and "Will enable" or "Will disable") or "Unchanged" end
@@ -254,6 +272,7 @@ function P:drawDetails(panel)
     elseif y+line<panel.height-12 then text(panel,"Missing mod: disable to remove its saved ID.",x,y,w,UIFont.Small) end
 end
 function P:toggle()
+    if arrivalsOpen(self) then return end
     if self.presetScreen and self.presetScreen:isVisible() then return end
     if not self.session then return end
     self.notice=nil
@@ -271,11 +290,13 @@ function P:workshopID()
     return nil
 end
 function P:openWorkshop()
+    if arrivalsOpen(self) then return end
     if self.presetScreen and self.presetScreen:isVisible() then return end
     local id=self:workshopID()
     if id and isSteamOverlayEnabled() then activateSteamOverlayToWorkshopItem(id) end
 end
 function P:review()
+    if arrivalsOpen(self) then return end
     if not self.session then return end
     self.search:unfocus();self.search:setText("")
     self.filter=4
@@ -285,12 +306,17 @@ function P:review()
     end
 end
 function P:openPresets()
+    if arrivalsOpen(self) then return end
     if not self.session then return end
     self.search:unfocus()
     self.presetScreen:open()
 end
-function P:cycleFilter() self.filter=self.filter%4+1;self:refresh() end
+function P:cycleFilter()
+    if arrivalsOpen(self) then return end
+    self.filter=self.filter%5+1;self:refresh()
+end
 function P:finish()
+    if arrivalsOpen(self) then return end
     if self.presetScreen and self.presetScreen:isVisible() then return end
     local data=self.joyfocus
     self.search:unfocus();self:setCapture(false);self:setVisible(false)
@@ -301,6 +327,7 @@ function P:finish()
 end
 function P:cancel() self:finish() end
 function P:apply()
+    if arrivalsOpen(self) then return end
     if self.presetScreen and self.presetScreen:isVisible() then return end
     if not self.session then return end
     local ok,err=self.session:apply()
@@ -308,9 +335,13 @@ function P:apply()
 end
 function P:onGainJoypadFocus(data)
     ISPanelJoypad.onGainJoypadFocus(self,data)
+    if arrivalsOpen(self) then
+        data.focus=self.newModsScreen.list;updateJoypadFocus(data);return
+    end
     self.search:unfocus(); data.focus=self.list;updateJoypadFocus(data)
 end
 function P:controller(button,data)
+    if arrivalsOpen(self) then self.newModsScreen:controller(button,data);return end
     if self.presetScreen and self.presetScreen:isVisible() then return end
     if button==Joypad.AButton then self.toggleButton:forceClick()
     elseif button==Joypad.BButton then self:cancel()
@@ -318,6 +349,7 @@ function P:controller(button,data)
     elseif button==Joypad.YButton then self.applyButton:forceClick() end
 end
 function P:onJoypadNavigateStart_Descendant()
+    if arrivalsOpen(self) then return end
     self.list.joypadNavigate={up=self.search,right=self.detailPanel,down=self.filterButton}
     self.detailPanel.joypadNavigate={left=self.list,down=self.toggleButton}
     self.toggleButton.joypadNavigate={up=self.detailPanel,down=self.workshopButton,left=self.list}
@@ -331,6 +363,7 @@ function P:onJoypadNavigateStart_Descendant()
     if self.presetsButton then self.presetsButton.joypadNavigate={left=self.search,down=self.list,right=self.detailPanel} end
 end
 function P:onJoypadDown_Descendant(child,button,data)
+    if arrivalsOpen(self) then self.newModsScreen:controller(button,data);return end
     if child==self.filterButton and not self.filterButton.expanded then
         self:controller(button,data)
         return
@@ -338,6 +371,7 @@ function P:onJoypadDown_Descendant(child,button,data)
     if child==self.search and button==Joypad.BButton then data.focus=self.list;updateJoypadFocus(data) end
 end
 function P:keyboard(key)
+    if arrivalsOpen(self) then self.newModsScreen:keyboard(key);return end
     if self.presetScreen and self.presetScreen:isVisible() then self.presetScreen:keyboard(key);return end
     if self.search:isFocused() then
         if key==Keyboard.KEY_ESCAPE or key==Keyboard.KEY_RETURN or key==Keyboard.KEY_TAB then self.search:unfocus() end

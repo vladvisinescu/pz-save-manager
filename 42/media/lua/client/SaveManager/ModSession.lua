@@ -1,4 +1,5 @@
 require "OptionScreens/ModSelector/ModSelectorModel"
+require "SaveManager/NewMods"
 
 SaveManagerModSession = {}
 local S = SaveManagerModSession
@@ -14,6 +15,10 @@ function S.new(folder, view)
     session.model.getActiveMods = function() return session.working end
     local loaded, err = pcall(session.model.reloadMods, session.model)
     if not loaded then return nil, tostring(err) end
+    local arrivals,trackingError=SaveManagerNewMods.observe(session.model.mods)
+    session.newMods=arrivals and arrivals.recent or {}
+    session.newModsPopup=arrivals and arrivals.popup
+    session.trackingError=trackingError
     return setmetatable(session, {__index=S})
 end
 function S:rows(query, filter)
@@ -35,8 +40,10 @@ function S:rows(query, filter)
         if filter == 1 and not self.saveMods[id] then return end
         if filter == 3 and available and not (data and data.isIncompatible) then return end
         if filter == 4 and active == saved then return end
+        local isNew=data~=nil and self.newMods and self.newMods[id] or false
+        if filter == 5 and not isNew then return end
         if not string.find(string.lower(name .. " " .. id), query, 1, true) then return end
-        rows[#rows+1] = {id=id, name=name, active=active, available=available, saved=saved, changed=active~=saved, data=data}
+        rows[#rows+1] = {id=id, name=name, active=active, available=available, saved=saved, changed=active~=saved, isNew=isNew, data=data}
     end
     for id, data in pairs(self.model.mods) do add(id, data) end
     for id in pairs(self.saveMods) do if not found[id] then add(id, nil) end end

@@ -1,6 +1,7 @@
 local realRequire=require
 require=function() end
 ModSelector={Model={}}
+SaveManagerNewMods={observe=function() return {recent={},popup=false} end}
 dofile('42/media/lua/client/SaveManager/ModSession.lua')
 require=realRequire
 local nativeReads,nativeMembershipCalls=0,0

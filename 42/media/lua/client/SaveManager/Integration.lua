@@ -2,6 +2,7 @@ require "OptionScreens/MainScreen"
 require "SaveManager/Diagnostics"
 require "SaveManager/Browser"
 require "SaveManager/PreviewWarmup"
+require "SaveManager/NewMods"
 if isDemo() then return end
 
 local nativeMenu = MainScreen.onMenuItemMouseDownMainMenu
@@ -65,6 +66,7 @@ function MainScreen:onResolutionChange(oldw, oldh, neww, newh)
 end
 
 Events.OnModsModified.Add(function()
+    SaveManagerNewMods.scan()
     SaveManagerAppearanceStore.clearCache()
     SaveManagerInventoryStore.clearCache()
     if SaveManagerSummaryStore then SaveManagerSummaryStore.clearCache() end
@@ -83,6 +85,9 @@ Events.OnModsModified.Add(function()
         save.unavailable = nil
     end
 end)
+
+-- Establish the first baseline before the user opens a save's mod editor.
+Events.OnMainMenuEnter.Add(function() SaveManagerNewMods.scan() end)
 
 -- The native global handler navigates even while an entry is focused.
 Events.OnKeyPressed.Remove(LoadGameScreen.OnKeyPressed)

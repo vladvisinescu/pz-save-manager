@@ -32,11 +32,23 @@ Controller: D-pad selects saves. A plays, B returns to the menu, and Y (top face
 
 Keyboard: Up/Down selects saves. Q/E turns the mannequin. Tab cycles save search and the save list. F focuses save search; S cycles sorting; M opens Manage Mods; Delete requests save deletion; Enter plays; Escape exits. While searching, Enter or Escape exits text input without loading. Mouse: click rows, use save search and sort, scroll the save list, double-click a save to play, or use action buttons. Both screens have a top-right close button; closing the mod overlay discards pending changes.
 
-In the mod overlay, keyboard X/Space/Enter toggles, C reviews changes, P opens Presets, W opens the selected mod's Workshop page, Y applies, Escape discards, F/Tab enters search, and S cycles the filter. Mouse users can select a row and click its toggle, double-click a row, search, select a filter, and use Review changes, Presets or Steam Workshop. Shortcuts are suppressed while typing in search.
+In the mod overlay, keyboard X/Space/Enter toggles, C reviews changes, P opens Presets, W opens the selected mod's Workshop page, Y applies, Escape discards, F/Tab enters search, and S cycles the filter (including **New mods**). Mouse users can select a row and click its toggle, double-click a row, search, select a filter, and use Review changes, Presets or Steam Workshop. Shortcuts are suppressed while typing in search.
 
 Mod availability means the installed game's metadata resolver found the configured ID and reported it available. This is not a full compatibility check. Only the selected preview and expensive mod/map details are requested on demand. Save discovery reads metadata for list search and survivor summaries.
 
 Text save details use the game's `getSaveInfo` metadata. Its character records contain ID, name, and alive/dead status; zombie kills and survival time are not exposed for unopened saves and are omitted. Missing details are hidden. Close buttons use the game's own close-icon texture, with an ASCII X fallback if the texture is unavailable.
+
+## Newly installed mods
+
+Save Manager quietly records the installed mod IDs on its first successful main-menu scan. Later IDs discovered on main-menu entry, a native mod-change notification or opening Manage Mods become the latest arrival batch. This includes discoverable Workshop and local mods. It detects newly seen IDs, not subscription dates or updates to existing IDs; a new optional component added by an old Workshop item can therefore appear as an arrival. Previously known IDs remain known after uninstall/reinstall. Downloads appear once the game can discover their mod metadata.
+
+The next **Manage Mods** visit shows a compact overlay with a fully bordered, scrollable list of new mod names, IDs and their current-save state. Its large X, keyboard **Escape**, or controller **B** closes only this summary. There are no Review, Dismiss or Mark reviewed actions in the arrivals overlay. Other editor shortcuts and background actions are blocked while it is open. Focus returns to the editor list, which initially shows **New mods**, ready for individual toggles. The existing pending-changes review remains available separately.
+
+Closing acknowledges the summary across saves and restarts on this installation. The latest batch keeps its discreet **NEW** labels and slim accent marks in all matching editor views until a newer arrival batch replaces it. Arrivals detected before acknowledgment accumulate together. Only currently discoverable rows appear in New mods; missing saved IDs are not treated as arrivals. Detection, filtering and closing the summary never enable mods or write to a save. Normal dependency-aware toggles and Apply remain required.
+
+History stays in two alternating `pz_savemanager_new_mods_a.cfg` / `pz_savemanager_new_mods_b.cfg` snapshots under the game's `Zomboid/Lua` directory, separate from saves and native presets. A complete older snapshot can recover an interrupted write; unreadable/corrupt history is reported in the editor rather than silently reset. Tracking is local to each installation, including separate Mac/Deck user directories.
+
+Automated checks cover the silent baseline, restart persistence, merged/replaced batches, duplicate IDs, uninstall/reinstall, stale acknowledgment, failed reads and interrupted-write recovery, filtering and activation independence, X/Escape/B focus restoration, blocked editor actions, and list/column containment for 1–100 arrivals at 1024×768, 1280×800 and 1920×1080 with normal/larger fonts. In-game visual, scroll and physical keyboard/controller acceptance for this feature remains pending under [COD-191](https://piurel.atlassian.net/browse/COD-191).
 
 ## Mod presets
 
