@@ -1,3 +1,6 @@
+-- Exercise discovery without the next() global missing in native Kahlua.
+local hostNext=next
+next=nil
 local files,failRead,failWrite,failClose={}
 local reads,writes=0,0
 getFileReader=function(path,create)
@@ -28,7 +31,7 @@ local N=reload()
 local state=assert(N.observe({}))
 assert(state.sequence==0 and writes==0, 'Empty scan must not seed the baseline')
 state=assert(N.observe({existing={},localmod={}}))
-assert(not state.popup and not next(state.recent) and state.known.existing)
+assert(not state.popup and not hostNext(state.recent) and state.known.existing)
 local baselineWrites=writes
 assert(N.observe({existing={},localmod={}})==state and writes==baselineWrites)
 N=reload()
@@ -95,3 +98,5 @@ assert(#rows==2 and rows[1].id=='newD' and rows[1].active and rows[1].isNew)
 assert(rows[2].id=='blocked' and rows[2].isNew and not rows[2].available)
 assert(#session:rows('zulu',5)==1 and #session:rows('old',5)==0)
 print('New-mod baseline, batches, acknowledgment, restart, failed I/O recovery, discovery and row filtering checks passed')
+
+next=hostNext

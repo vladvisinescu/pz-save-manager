@@ -6,6 +6,11 @@ local paths = {"pz_savemanager_new_mods_a.cfg", "pz_savemanager_new_mods_b.cfg"}
 local function validID(id)
     return type(id)=="string" and #id>0 and #id<=1024 and not id:find("[%c]")
 end
+-- PZ Kahlua does not expose Lua's next() global.
+local function hasEntries(set)
+    for _ in pairs(set) do return true end
+    return false
+end
 local function sorted(set)
     local ids={}
     for id in pairs(set) do ids[#ids+1]=id end
@@ -103,10 +108,10 @@ function N.observe(mods)
     end
     if state.sequence==0 then
         -- Delay the baseline if discovery has not produced any mod metadata.
-        if not next(known) then return state end
+        if not hasEntries(known) then return state end
         return persist({known=known,recent={},popup=false})
     end
-    if not next(added) then return state end
+    if not hasEntries(added) then return state end
     local recent={}
     -- Downloads arriving before the summary is closed share a single batch.
     if state.popup then for id in pairs(state.recent) do recent[id]=true end end
