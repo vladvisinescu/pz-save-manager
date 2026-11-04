@@ -99,7 +99,10 @@ local drawn
 SaveManagerUI.clipped({drawText=function(_,value) drawn=value end},'猫',0,0,2,UIFont.Small)
 assert(drawn=='', 'Clipping must never leave a partial UTF-8 character')
 -- Close buttons use the native image, not a font-dependent Unicode glyph.
-local close={}
+local closeFrames={}
+local close={render=function(self)
+    closeFrames[#closeFrames+1]={image=self.image,title=self.title,hint=self.isJoypad and self.joypadTexture}
+end}
 close.setTitle=function(self,value) self.title=value end
 close.setImage=function(self,value) self.image=value end
 close.forceImageSize=function(self,w,h) self.iconWidth=w;self.iconHeight=h end
@@ -110,9 +113,22 @@ getTexture=function(path)
 end
 SaveManagerUI.setCloseIcon(close)
 assert(close.title=='' and close.image==nativeIcon and close.iconWidth==20 and close.iconHeight==20)
+local closeHint={}
+close.isJoypad=true;close.joypadTexture=closeHint;close:render()
+assert(closeFrames[1].hint==closeHint and closeFrames[1].image==nil and closeFrames[1].title=='',
+    'A native controller hint must replace the close artwork instead of overlapping it')
+assert(close.image==nativeIcon, 'Rendering a hint must preserve the mouse close artwork')
+close.isJoypad=false;close.joypadTexture=nil;close.joypadFocused=true;close:render()
+assert(closeFrames[2].image==nativeIcon, 'Clearing the hint restores the close artwork even while focused')
 getTexture=function() return nil end
 SaveManagerUI.setCloseIcon(close)
 assert(close.title=='X', 'Missing close textures must fall back to a supported character')
+close.isJoypad=true;close.joypadTexture=closeHint;close:render()
+assert(closeFrames[3].hint==closeHint and closeFrames[3].image==nil and closeFrames[3].title=='',
+    'The fallback X must also yield to the controller hint')
+assert(close.title=='X')
+close.isJoypad=false;close.joypadTexture=nil;close:render()
+assert(closeFrames[4].title=='X', 'Clearing the hint restores the fallback title')
 -- Decorative icons yield to native hints, return for mouse input, and never
 -- crowd labels at smaller widths or after a title changes.
 local icon, hint, owner = {}, {}, {}

@@ -78,6 +78,17 @@ function U.setCloseIcon(button)
         button:setImage(texture)
         button:forceImageSize(20, 20)
     end
+    local nativeRender=button.render
+    button.render=function(self)
+        -- ISButton draws its image/title as well as the controller glyph.
+        -- Let the assigned hint replace the close artwork for this frame.
+        local image,title=self.image,self.title
+        if self.isJoypad and self.joypadTexture then
+            self.image=nil;self.title=""
+        end
+        nativeRender(self)
+        self.image=image;self.title=title
+    end
 end
 
 function U.characterHeading(ui,name,mode,dead,x,y,width)
