@@ -3,13 +3,12 @@ require "SaveManager/NewMods"
 
 SaveManagerModSession = {}
 local S = SaveManagerModSession
-function S.new(folder, view)
-    local session = {folder=folder}
-    local ok, info = pcall(getSaveInfo, folder)
-    if not ok or type(info) ~= "table" then return nil, "Save metadata could not be read" end
-    session.working = ActiveMods.getById("PZSaveManagerEdit")
-    session.working:copyFrom(info.activeMods or ActiveMods.getById("default"))
-    session.original = ActiveMods.getById("PZSaveManagerOriginal")
+local function newSession(folder, view, source, globalMode)
+    local session = {folder=folder,globalMode=globalMode}
+    local prefix=globalMode and "PZSaveManagerGlobal" or "PZSaveManager"
+    session.working = ActiveMods.getById(prefix.."Edit")
+    session.working:copyFrom(source)
+    session.original = ActiveMods.getById(prefix.."Original")
     session.original:copyFrom(session.working)
     session.model = ModSelector.Model:new(view)
     session.model.getActiveMods = function() return session.working end
@@ -20,6 +19,14 @@ function S.new(folder, view)
     session.newModsPopup=arrivals and arrivals.popup
     session.trackingError=trackingError
     return setmetatable(session, {__index=S})
+end
+function S.new(folder, view)
+    local ok, info = pcall(getSaveInfo, folder)
+    if not ok or type(info) ~= "table" then return nil, "Save metadata could not be read" end
+    return newSession(folder,view,info.activeMods or ActiveMods.getById("default"),false)
+end
+function S.newGlobal(view)
+    return newSession(nil,view,ActiveMods.getById("default"),true)
 end
 function S:rows(query, filter)
     local rows, found = {}, {}
@@ -83,15 +90,21 @@ function S:changes()
     local added, removed = 0, 0
     local original, working = {}, {}
     local a,b = self.working:getMods(), self.original:getMods()
+    self.orderChanged=self.globalMode and a:size()~=b:size() or false
     for i=0,b:size()-1 do original[b:get(i)]=true end
     for i=0,a:size()-1 do
         local id=a:get(i)
+        if self.globalMode and not self.orderChanged and b:get(i)~=id then self.orderChanged=true end
         working[id]=true
         if not original[id] then added=added+1 end
     end
     for id in pairs(original) do if not working[id] then removed=removed+1 end end
     self.changeCounts={added,removed}
     return added,removed
+end
+function S:hasChanges()
+    local added,removed=self:changes()
+    return added+removed>0 or self.orderChanged==true
 end
 function S:presetIDs()
     local ids, mods = {}, self.working:getMods()
@@ -177,6 +190,7 @@ function S:loadPreset(ids)
     return true,missing,blocked
 end
 function S:apply()
+    if self.globalMode then return self:applyGlobal() end
     -- The native writer reads currentGame. Borrow it only for this synchronous write.
     local current = ActiveMods.getById("currentGame")
     local snapshot = ActiveMods.getById("PZSaveManagerCurrentSnapshot")
@@ -194,4 +208,32 @@ function S:apply()
     if not ok then return false, tostring(result) end
     if result == false then return false, "The game could not write this save's mod list" end
     return true
+end
+function S:applyGlobal()
+    local defaults,current=ActiveMods.getById("default"),ActiveMods.getById("currentGame")
+    local beforeDefault=ActiveMods.getById("PZSaveManagerGlobalDefaultSnapshot")
+    local beforeCurrent=ActiveMods.getById("PZSaveManagerGlobalCurrentSnapshot")
+    local candidate=ActiveMods.getById("PZSaveManagerGlobalCandidate")
+    local copied,err=pcall(function()
+        beforeDefault:copyFrom(defaults);beforeCurrent:copyFrom(current)
+        candidate:copyFrom(self.working)
+        -- Match vanilla global cleanup without pruning a per-save draft.
+        candidate:checkMissingMods();candidate:checkMissingMaps()
+    end)
+    if not copied then return false,tostring(err) end
+    local reset
+    local ok,result=pcall(function()
+        reset=self.model.ModsEnabled~=getCore():getOptionModsEnabled() or ActiveMods.requiresResetLua(candidate)
+        defaults:copyFrom(candidate)
+        current:copyFrom(defaults)
+        return saveModsFile()
+    end)
+    if not ok or result==false then
+        local restored,restoreError=pcall(function()
+            defaults:copyFrom(beforeDefault);current:copyFrom(beforeCurrent)
+        end)
+        return false,(ok and "The game could not save default mods" or tostring(result))
+            ..(restored and "" or "; could not restore current settings: "..tostring(restoreError))
+    end
+    return true,nil,reset
 end

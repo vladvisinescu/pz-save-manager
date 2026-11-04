@@ -95,6 +95,14 @@ for _,size in ipairs({{1280,800},{1920,1080},{1024,768},{1280,800}}) do
         assert(p.cancelButton.y==p.applyButton.y and p.filterButton.y==p.applyButton.y and p.reviewButton.y==p.applyButton.y)
     end
 end
+-- Global entry adds a reachable vanilla fallback without reducing list space.
+p.globalMode=true;child(p,'vanillaButton')
+for _,size in ipairs({{1024,768},{1280,800},{1920,1080}}) do
+    sw,sh=size[1],size[2];p:layout();flush(p)
+    contained(p.vanillaButton,p)
+    assert(p.vanillaButton.x+p.vanillaButton.width<p.closeButton.x)
+    assert(p.vanillaButton.y+p.vanillaButton.height<p.search.y)
+end
 local drawn
 SaveManagerUI.clipped({drawText=function(_,value) drawn=value end},'猫',0,0,2,UIFont.Small)
 assert(drawn=='', 'Clipping must never leave a partial UTF-8 character')

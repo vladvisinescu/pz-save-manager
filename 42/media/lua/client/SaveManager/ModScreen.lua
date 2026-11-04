@@ -14,9 +14,10 @@ local text, rect = SaveManagerUI.clipped, SaveManagerUI.bounds
 local function arrivalsOpen(screen)
     return screen.newModsScreen and screen.newModsScreen:isVisible()
 end
-function P:new(browser)
+function P:new(browser,globalMode)
     local o=ISPanelJoypad.new(self,0,0,math.floor(browser.width*0.9),math.floor(browser.height*0.9))
     o.browser=browser
+    o.globalMode=globalMode==true
     o.backgroundColor={r=0.045,g=0.055,b=0.048,a=1}
     o.filter=1
     return o
@@ -57,6 +58,10 @@ function P:createChildren()
     self.applyButton=button("Apply Changes",P.apply)
     self.reviewButton=button("Review changes",P.review)
     self.presetsButton=button("Presets",P.openPresets)
+    if self.globalMode then
+        self.vanillaButton=button("Vanilla Mods",P.openVanilla)
+        self.vanillaButton:setTooltip("Open vanilla controls for favourites, mod order, map priorities and full mod details. Apply or discard pending changes first (V).")
+    end
     SaveManagerUI.setActionIcon(self.toggleButton,"media/ui/inventoryPanes/Tickbox_Tick.png",self)
     SaveManagerUI.setActionIcon(self.cancelButton,"media/ui/inventoryPanes/Tickbox_Cross.png",self)
     SaveManagerUI.setActionIcon(self.applyButton,"media/ui/inventoryPanes/Tickbox_Tick.png",self)
@@ -103,6 +108,7 @@ function P:layout()
     self:setX(math.floor((sw-self.width)/2));self:setY(math.floor((sh-self.height)/2))
     local left=math.floor(self.width*0.52)
     rect(self.closeButton,self.width-60,12,40,40)
+    if self.vanillaButton then rect(self.vanillaButton,self.width-224,12,152,40) end
     rect(self.search,20,64,left-32-116,40)
     rect(self.presetsButton,left-116,64,104,40)
     rect(self.list,20,116,left-32,self.height-216)
@@ -121,14 +127,16 @@ function P:layout()
     if self.newModsScreen then self.newModsScreen:layout() end
 end
 function P:open(save,data)
-    self.save=save;self.filter=1;self.error=nil;self.notice=nil
+    self.save=save;self.filter=self.globalMode and 2 or 1;self.error=nil;self.notice=nil
     if self.newModsScreen then self.newModsScreen:setVisible(false) end
-    self.filterButton.selected=1
+    self.filterButton.selected=self.filter
+    if self.filterButton.options then self.filterButton.options[1]=self.globalMode and "Selected mods" or "Save's mods" end
     self.search:setText("")
     self.session=nil
     self.list:clear()
     self.imageID=nil;self.image=nil
-    self.session,self.error=SaveManagerModSession.new(save.folder,self)
+    if self.globalMode then self.session,self.error=SaveManagerModSession.newGlobal(self)
+    else self.session,self.error=SaveManagerModSession.new(save.folder,self) end
     self.notice=self.session and self.session.trackingError
     if self.session and self.session.newModsPopup and #self.session:rows("",5)>0 then self.filter=5 end
     self.toggleButton:setEnable(false);self.applyButton:setEnable(false);self.reviewButton:setEnable(false)
@@ -203,7 +211,7 @@ function P.drawRow(list,y,item)
 end
 function P:prerender()
     ISPanelJoypad.prerender(self)
-    text(self,"MODS FOR "..(self.save and self.save.saveName or ""),20,16,self.width-100,UIFont.Large)
+    text(self,self.globalMode and "MODS" or "MODS FOR "..(self.save and self.save.saveName or ""),20,16,self.width-(self.globalMode and 244 or 100),UIFont.Large)
     local selected=self.session and self.list.items[self.list.selected]
     local row=selected and selected.item
     self.toggleButton:setVisible(row~=nil)
@@ -214,14 +222,18 @@ function P:prerender()
         self.workshopButton:setEnable(false)
     end
     if not self.session then
-        text(self,self.error or "Could not open this save's mods",20,self.height-92,self.width-40,UIFont.Small)
+        if self.vanillaButton then self.vanillaButton:setEnable(true) end
+        text(self,self.error or "Could not open mods",20,self.height-92,self.width-40,UIFont.Small)
         return
     end
     local added,removed=self.session:changes()
-    local note=self.notice or (self.filter==4 and "Includes dependency changes" or "Changes apply only to this save")
+    local changed=added+removed>0 or self.session.orderChanged==true
+    local note=(self.session.orderChanged and added+removed==0 and "Mod load order changed") or self.notice
+        or (self.filter==4 and "Includes dependency changes" or (self.globalMode and "Global mods for this installation" or "Changes apply only to this save"))
     text(self,self.error or ("Pending: "..added.." to enable / "..removed.." to disable   |   "..note),20,self.height-92,self.width-40,UIFont.Small)
     self.toggleButton:setEnable(row~=nil and (row.active or (row.available and not row.data.isIncompatible)))
-    self.applyButton:setEnable(added+removed>0)
+    self.applyButton:setEnable(changed)
+    if self.vanillaButton then self.vanillaButton:setEnable(not changed) end
     self.reviewButton:setEnable(added+removed>0)
     local workshopID=self:workshopID()
     local overlayEnabled=isSteamOverlayEnabled()
@@ -320,18 +332,36 @@ function P:finish()
     if self.presetScreen and self.presetScreen:isVisible() then return end
     local data=self.joyfocus
     self.search:unfocus();self:setCapture(false);self:setVisible(false)
-    if self.browser.modBackdrop then self.browser.modBackdrop:setVisible(false) end
-    self.browser:setSaveGamesList()
-    self.browser:setVisible(true,data)
+    if self.globalMode then
+        self.browser.bottomPanel:setVisible(true)
+        if data then data.focus=self.browser;updateJoypadFocus(data) end
+    else
+        if self.browser.modBackdrop then self.browser.modBackdrop:setVisible(false) end
+        self.browser:setSaveGamesList()
+        self.browser:setVisible(true,data)
+    end
     self.session=nil;self.image=nil;self.imageID=nil
 end
 function P:cancel() self:finish() end
+function P:openVanilla()
+    if not self.globalMode or arrivalsOpen(self) then return end
+    if self.presetScreen and self.presetScreen:isVisible() then return end
+    if self.session and self.session:hasChanges() then return end
+    self:finish()
+    self.openNative()
+end
 function P:apply()
     if arrivalsOpen(self) then return end
     if self.presetScreen and self.presetScreen:isVisible() then return end
     if not self.session then return end
-    local ok,err=self.session:apply()
-    if ok then self:finish() else self.error="Could not apply changes: "..err end
+    local ok,err,reset=self.session:apply()
+    if ok then
+        self:finish()
+        if reset then
+            self.browser.bottomPanel:setVisible(false)
+            getCore():ResetLua("default","modsChanged")
+        end
+    else self.error="Could not apply changes: "..err end
 end
 function P:onGainJoypadFocus(data)
     ISPanelJoypad.onGainJoypadFocus(self,data)
@@ -361,6 +391,11 @@ function P:onJoypadNavigateStart_Descendant()
     self.search.joypadNavigate={down=self.list}
     self.search.joypadNavigate.right=self.presetsButton
     if self.presetsButton then self.presetsButton.joypadNavigate={left=self.search,down=self.list,right=self.detailPanel} end
+    if self.vanillaButton then
+        self.presetsButton.joypadNavigate.up=self.vanillaButton
+        self.vanillaButton.joypadNavigate={left=self.search,down=self.presetsButton,right=self.closeButton}
+        self.closeButton.joypadNavigate={left=self.vanillaButton,down=self.detailPanel}
+    end
 end
 function P:onJoypadDown_Descendant(child,button,data)
     if arrivalsOpen(self) then self.newModsScreen:controller(button,data);return end
@@ -384,6 +419,7 @@ function P:keyboard(key)
     elseif key==Keyboard.KEY_C then self.reviewButton:forceClick()
     elseif key==Keyboard.KEY_P then self.presetsButton:forceClick()
     elseif key==Keyboard.KEY_W then self.workshopButton:forceClick()
+    elseif self.vanillaButton and key==Keyboard.KEY_V then self.vanillaButton:forceClick()
     elseif key==Keyboard.KEY_Y then self.applyButton:forceClick()
     elseif key==Keyboard.KEY_UP or key==Keyboard.KEY_DOWN then
         self.list.selected=math.max(1,math.min(#self.list.items,self.list.selected+(key==Keyboard.KEY_UP and -1 or 1)))

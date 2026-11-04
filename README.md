@@ -4,6 +4,10 @@ A standalone Build 42 single-player save browser, mod ID `PZSaveManager`.
 
 Enable **Save Manager** in the game's Mods screen, then select **Load** on the main menu. Load opens our Save Manager browser. This folder is already in the local Zomboid mods directory. Restart the game after enabling the mod if the menu has not refreshed.
 
+Once enabled, the main-menu **Mods** entry opens our editor for this installation's global defaults, even when there are no saves. It starts in **All mods** and shares the same toggles, dependency handling, presets, arrivals and pending-change review as Manage Mods. **Apply Changes** saves the defaults and performs the game's normal Lua reload when required; Cancel / Discard leaves them unchanged. **Load → Manage Mods** continues to edit only the selected world's mod list.
+
+**Vanilla Mods** (keyboard **V**, or native controller navigation above Presets) opens the original screen for favourites, native browsing filters, full metadata, manual mod order, map priorities and help. Apply or discard a pending draft before switching. This first replacement retains those advanced controls in vanilla. Disabling Save Manager globally and applying naturally restores the original menu after the Lua reload; re-enable it there to recover our UI.
+
 Load is the default highlighted main-menu entry when saves are available and a controller connects. Press A to open Save Manager. There is no duplicate menu entry. The menu stays open at startup, and the in-game pause menu keeps its native default. Load stays hidden when no saves are available. Deleting the last save hides Load and Continue and restores the native menu default.
 
 ## First version
@@ -58,7 +62,7 @@ Automated checks cover the silent baseline, restart persistence, merged/replaced
 
 The library has a preset list with mod counts and a scrollable contents preview showing mod names and IDs. Missing and unavailable entries appear first in muted amber, with separate totals above the preview. There is no preset search. Load and Save occupy the primary action row; Import, Copy, Delete and Back sit below. Keyboard Tab switches between browsing presets and scrolling their contents; native controller navigation reaches both lists and every action.
 
-- **Load into draft** replaces the draft selection and opens Review changes. Required mods are included automatically. The save is written only by **Apply Changes**; Cancel / Discard still leaves it unchanged.
+- **Load into draft** replaces the draft selection and opens Review changes. Required mods are included automatically. The selected save or global defaults are written only by **Apply Changes**; Cancel / Discard leaves that target unchanged.
 - Missing requested IDs remain enabled as unavailable draft rows and can be removed explicitly. Unavailable installed mods and mods blocked by conflicts stay disabled but remain in Save's mods. A summary reports missing and blocked requests. Conflicts are resolved deterministically by sorted ID and dependency traversal, rather than preset-file iteration order. Incomplete dependency chains are disabled; fully enabled requirement cycles remain valid.
 - **Save draft as preset** stores the current draft, including missing IDs, without applying it to the save. Existing names require overwrite confirmation.
 - **Import preset** accepts one vanilla clipboard record (`Name:modID;modID;`). It adds it to the library without changing the draft; existing names require confirmation. **Copy preset** exports the selected record through the native clipboard.
@@ -66,7 +70,7 @@ The library has a preset list with mod counts and a scrollable contents preview 
 
 The adapter rereads the shared settings file before mutations and preserves the favourites line, other presets and unrelated records, including favourites for missing mods. Read/write failures are reported in the panel. Like vanilla, the game file API rewrites this file directly; it does not provide an atomic replacement guarantee. Native presets represent mod membership, not a saved custom load order or map priority. Applying one preserves this save's existing map priorities and uses deterministic dependency activation order.
 
-The main-menu Mods replacement is investigated in [the source comparison and implementation plan](docs/main-menu-mods-plan.md). The current main-menu Mods screen remains vanilla.
+Global Apply follows vanilla's missing-mod/map cleanup on a candidate copy, while per-save Apply preserves missing IDs and existing map priorities. Neither Apply path rewrites the shared preset library. See [replacement scope and remaining features](docs/main-menu-mods-plan.md) and [the isolated Mac validation](docs/global-mods-native-validation-20261104.md).
 
 Automated checks cover native-file interoperability, favourites preservation, import/export, missing IDs, dependency/conflict handling, cyclic requirements, draft rollback and isolated Apply, overwrite/deletion binding, modal input guards, controller focus, large-library previews and panel containment at 1024×768, 1280×800 and 1920×1080 with normal/larger fonts. The draft checks were also run against the installed Build 42 vanilla model with simulated game objects. On 4 November 2026, an isolated Mac Build 42.21.0 session passed native preset browsing, shared-library interoperability, save/import/delete, overwrite cancellation, draft discard, save-only Apply, restart persistence and keyboard/mouse preview scrolling. Native screenshots were checked at 1280×800 and after narrowing the window to 1024 pixels. Physical controller/Steam Deck acceptance and an OS clipboard round trip remain pending; see the [scoped validation record](docs/preset-native-validation-20261104.md).
 

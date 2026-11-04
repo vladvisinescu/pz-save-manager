@@ -102,4 +102,36 @@ LoadGameScreen.instance=browser;keyHandler(123)
 assert(routed==123)
 browser.modScreen={isReallyVisible=function() return true end,keyboard=function(_,key) routed=key+1 end}
 keyHandler(123);assert(routed==124, 'Overlay must own keyboard input while open')
+-- Main-menu Mods works with no save browser and keeps native entry points intact.
+local globalCreated,globalOpened,globalResized=0,0,0
+JoypadState={getMainMenuJoypad=function() return nil end}
+SaveManagerModScreen={new=function(_,owner,globalMode)
+    assert(globalMode and owner==empty)
+    globalCreated=globalCreated+1
+    return {initialise=function() end,open=function(_,save,data) assert(save==nil);globalOpened=globalOpened+1 end,
+        bringToTop=function() end,setCapture=function() end,setVisible=function(self,v) self.visible=v end,
+        isReallyVisible=function(self) return self.visible~=false end,
+        keyboard=function(_,key) routed=key+2 end,onResolutionChange=function() globalResized=globalResized+1 end}
+end}
+local menuVisible=true
+empty.bottomPanel={setVisible=function(_,value) menuVisible=value end}
+empty.addChild=function() end
+MainScreen.instance=empty
+local count=#menuCalls
+MainScreen.onMenuItemMouseDownMainMenu({internal='MODS'},0,0)
+assert(globalCreated==1 and globalOpened==1 and not menuVisible and #menuCalls==count)
+assert(not empty.saveManagerBrowser and not empty.hasSaveFiles)
+MainScreen.onMenuItemMouseDownMainMenu({internal='MODS'},0,0)
+assert(globalCreated==1 and globalOpened==2)
+keyHandler(123);assert(routed==125)
+empty:onResolutionChange();assert(globalResized==1)
+empty.saveManagerGlobalMods.openNative()
+assert(menuCalls[#menuCalls].item.internal=='MODS','Fallback must invoke the captured native handler')
+pause.bottomPanel=empty.bottomPanel;MainScreen.instance=pause
+MainScreen.onMenuItemMouseDownMainMenu({internal='MODS'},0,0)
+assert(menuCalls[#menuCalls].item.internal=='MODS' and globalOpened==2,'In-game routes stay native')
+MainScreen.instance=empty;empty.saveManagerGlobalMods=nil
+SaveManagerModScreen.new=function() error('editor construction failed') end
+count=#menuCalls;MainScreen.onMenuItemMouseDownMainMenu({internal='MODS'},0,0)
+assert(#menuCalls==count+1 and menuCalls[#menuCalls].item.internal=='MODS')
 print('Save Manager integration checks passed')

@@ -6,6 +6,29 @@ require "SaveManager/NewMods"
 if isDemo() then return end
 
 local nativeMenu = MainScreen.onMenuItemMouseDownMainMenu
+local function openGlobalMods(item,x,y)
+    local main=MainScreen.instance
+    local ok,err=pcall(function()
+        if not main.saveManagerGlobalMods then
+            local editor=SaveManagerModScreen:new(main,true)
+            editor:initialise()
+            main:addChild(editor)
+            main.saveManagerGlobalMods=editor
+            editor.openNative=function() nativeMenu({internal="MODS"},x,y) end
+        end
+        main.bottomPanel:setVisible(false)
+        main.saveManagerGlobalMods:open(nil,JoypadState.getMainMenuJoypad())
+        main.saveManagerGlobalMods:bringToTop()
+    end)
+    if not ok then
+        print("[SaveManager] Global mod editor unavailable: "..tostring(err))
+        if main.saveManagerGlobalMods then
+            main.saveManagerGlobalMods:setCapture(false)
+            main.saveManagerGlobalMods:setVisible(false)
+        end
+        return nativeMenu(item,x,y)
+    end
+end
 local function openBrowser(item, x, y)
     local main = MainScreen.instance
     local native = main.saveManagerNative or main.loadScreen
@@ -25,6 +48,9 @@ local function openBrowser(item, x, y)
     nativeMenu({internal = "LOAD"}, x, y)
 end
 MainScreen.onMenuItemMouseDownMainMenu = function(item, x, y)
+    if item.internal=="MODS" and MainScreen.instance and not MainScreen.instance.inGame then
+        return openGlobalMods(item,x,y)
+    end
     if item.internal == "LOAD" then
         return openBrowser(item, x, y)
     end
@@ -63,6 +89,7 @@ function MainScreen:onResolutionChange(oldw, oldh, neww, newh)
     if self.saveManagerBrowser and self.loadScreen ~= self.saveManagerBrowser then
         self.saveManagerBrowser:onResolutionChange(oldw, oldh, neww, newh)
     end
+    if self.saveManagerGlobalMods then self.saveManagerGlobalMods:onResolutionChange(oldw,oldh,neww,newh) end
 end
 
 Events.OnModsModified.Add(function()
@@ -92,6 +119,8 @@ Events.OnMainMenuEnter.Add(function() SaveManagerNewMods.scan() end)
 -- The native global handler navigates even while an entry is focused.
 Events.OnKeyPressed.Remove(LoadGameScreen.OnKeyPressed)
 Events.OnKeyPressed.Add(function(key)
+    local global=MainScreen.instance and MainScreen.instance.saveManagerGlobalMods
+    if global and global:isReallyVisible() then global:keyboard(key);return end
     local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser
     if browser and browser.modScreen and browser.modScreen:isReallyVisible() then
         browser.modScreen:keyboard(key)

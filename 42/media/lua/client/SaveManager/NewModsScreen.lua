@@ -24,7 +24,7 @@ function P:createChildren()
         ISPanelJoypad.prerender(panel)
         local count=#self.list.items
         text(panel,count..(count==1 and " new mod detected" or " new mods detected"),24,24,panel.width-112,UIFont.Large)
-        text(panel,"Available to add to your saves",24,36+getTextManager():getFontHeight(UIFont.Large),panel.width-48,UIFont.Small,0.67,0.72,0.68)
+        text(panel,self.editor.globalMode and "Available to enable" or "Available to add to your saves",24,36+getTextManager():getFontHeight(UIFont.Large),panel.width-48,UIFont.Small,0.67,0.72,0.68)
     end
     self.list=ISScrollingListBox:new(24,96,552,270)
     self.list:initialise();self.dialog:addChild(self.list)
