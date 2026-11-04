@@ -35,10 +35,10 @@ Full `bash scripts/validate.sh` passed after the final code change, including sy
 
 Native screenshots are preserved in the task artifact directory under `~/.codex/visualizations/2026/11/04/01a1a804-fb8f-7d03-b8a7-eb244c1e3f29/`:
 
-- `savemanager-presets-native-1280x800.png`
-- `savemanager-presets-native-narrow.png`
-- `savemanager-presets-long-preview.png`
-- `vanilla-shared-presets.png`
+- `savemanager-presets-native-1280x800.jpg`
+- `savemanager-presets-native-narrow.jpg`
+- `savemanager-presets-long-preview.jpg`
+- `vanilla-shared-presets.jpg`
 
 The disposable cache retains `baseline.json`, `native-run1-console.txt`, `console.txt` and `source-sha256.txt` for local review. These local artifacts are not shipped in the mod.
 
