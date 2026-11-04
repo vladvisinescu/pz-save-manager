@@ -9,6 +9,7 @@ require "SaveManager/AppearanceStore"
 require "SaveManager/InventoryStore"
 require "SaveManager/SummaryStore"
 require "SaveManager/InventoryPanel"
+require "SaveManager/BrandPanel"
 require "SaveManager/PreviewMotion"
 require "SaveManager/PreviewDance"
 if isDemo() then return end
@@ -81,6 +82,9 @@ function B:create()
     self.inventoryPanel=SaveManagerInventoryPanel:new(self)
     self.inventoryPanel:initialise()
     self.infoPanel:addChild(self.inventoryPanel)
+    self.brandPanel=SaveManagerBrandPanel:new(self)
+    self.brandPanel:initialise()
+    self.infoPanel:addChild(self.brandPanel)
     self.previewCover=ISPanel:new(0,0,100,100)
     self.previewCover:initialise()
     self.previewCover.backgroundColor={r=0.035,g=0.045,b=0.04,a=1}
@@ -192,9 +196,24 @@ function B:layoutDetails()
         self.detailsY = math.max(self.previewHeight + 68, self.metadataY + #detailRows(self,save) * (small + 6) + 12)
     end
     self.brandingY=self.metadataY
-    local brandHeight=SaveManagerUI.brandBadges(nil,save and save.brands,0,0,w-self.previewSize-40)
+    local brandHeight=SaveManagerUI.brandBadges(nil,save and save.brands,0,0,w-self.previewSize-46)
+    -- Reserve inventory space when many families wrap at Deck/large-font sizes.
+    local footerLines=survivorLine+#warnings(self,save)
+    local rows=#detailRows(self,save)
+    local summaryHeight=rows*(small+6)+(rows>0 and 12 or 0)
+    local inventoryReserve=math.max(64,2*(small+12))
+    local headerBudget=h-12-footerLines*(small+6)-self.brandingY-summaryHeight-24-inventoryReserve
+    self.brandingHeight=math.min(brandHeight,math.max(small+8,math.min(3*(small+14)-6,headerBudget)))
+    if self.brandPanel then
+        self.brandPanel:setBrands(save and save.brands)
+        bounds(self.brandPanel,self.previewSize+28,self.brandingY,w-self.previewSize-40,math.max(1,self.brandingHeight))
+        self.brandPanel:setVisible(brandHeight>0)
+        if brandHeight==0 and self.joyfocus and self.joyfocus.focus==self.brandPanel then
+            self.joyfocus.focus=self.listbox;updateJoypadFocus(self.joyfocus)
+        end
+    end
     if brandHeight>0 then
-        self.metadataY=self.metadataY+brandHeight+12
+        self.metadataY=self.metadataY+self.brandingHeight+12
         self.detailsY=math.max(self.detailsY,self.metadataY+#detailRows(self,save)*(small+6)+12)
     end
     if self.inventoryPanel then
@@ -358,14 +377,7 @@ function B.drawSave(list, y, row)
     local survivor=M.primaryCharacter(save)
     SaveManagerUI.characterHeading(list,M.characterName(save),save.gameMode,survivor and survivor.isDead,12,y+12,w)
     local dateY = y + 18 + getTextManager():getFontHeight(UIFont.Medium)
-    local brands=save.brands or {}
-    local marksWidth=#brands>0 and #brands*8+8 or 0
-    clipped(list, string.upper(save.lastPlayed), 12, dateY, math.max(0,w-marksWidth), UIFont.Small, 0.49, 0.55, 0.51)
-    for index,brand in ipairs(brands) do
-        local c=brand.color
-        list:drawRect(12+w-#brands*8+(index-1)*8,dateY+getTextManager():getFontHeight(UIFont.Small)/2-3,
-            3,6,0.8,c[1],c[2],c[3])
-    end
+    clipped(list, string.upper(save.lastPlayed), 12, dateY, w, UIFont.Small, 0.49, 0.55, 0.51)
     list:drawRectBorder(0, y, list.width, list.itemheight, 0.25, 0.6, 0.6, 0.6)
     return y + list.itemheight
 end
@@ -447,7 +459,6 @@ function B:drawDetails(panel)
     local survivor=M.primaryCharacter(save)
     SaveManagerUI.characterHeading(panel,M.characterName(save),save.gameMode,survivor and survivor.isDead,x,14,width)
     clipped(panel,save.lastPlayed,x,20+getTextManager():getFontHeight(UIFont.Medium),width,UIFont.Small,0.49,0.55,0.51)
-    SaveManagerUI.brandBadges(panel,save.brands,x,self.brandingY,width)
     local line = getTextManager():getFontHeight(UIFont.Small) + 6
     local rows,quiet=detailRows(self,save)
     for index,detail in ipairs(rows) do
@@ -650,6 +661,11 @@ function B:onJoypadNavigateStart_Descendant()
     self.sortBox.joypadNavigate={left=self.searchEntry,down=leftPane,right=self.inventoryPanel}
     if self.inventoryPanel then
         self.inventoryPanel.joypadNavigate={left=self.hasAppearance and self.avatar or leftPane,up=self.sortBox,down=self.modsButton}
+    end
+    if self.brandPanel and self.brandingHeight and self.brandingHeight>0 then
+        self.brandPanel.joypadNavigate={left=self.hasAppearance and self.avatar or leftPane,up=self.sortBox,down=self.inventoryPanel}
+        self.sortBox.joypadNavigate.right=self.brandPanel
+        if self.inventoryPanel then self.inventoryPanel.joypadNavigate.up=self.brandPanel end
     end
     self.backButton.joypadNavigate={up=leftPane,right=self.deleteButton}
     self.deleteButton.joypadNavigate={up=leftPane,left=self.backButton,right=self.modsButton}

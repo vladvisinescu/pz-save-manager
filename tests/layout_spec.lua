@@ -384,9 +384,11 @@ for _,size in ipairs({16,22}) do
 end
 print('Bounded historical extension rows retain Deck metadata/inventory containment')
 
--- The three quiet brands wrap above metadata without touching preview,
+-- Preview badges wrap above metadata without touching preview,
 -- inventory, warning/footer areas, or the save list's date.
-local ids={'ZomBoy','RVInteriorRepair','KnoxDeck','RadialReach'}
+local ids={'ZomBoy','RVInteriorRepair','KnoxDeck','RadialReach','CamperVanUI','KnoxCourier',
+    'GunsOfMarz','MarzGuns','1VCESTANDARD','KI5campers','82porsche911',
+    'Authentic Z - Current','AuthenticZLite','VB_CommonSense'}
 save.brands=SaveManagerModel.brands({activeMods={getMods=function() return {
     size=function() return #ids end,get=function(_,i) return ids[i+1] end,
 } end}})
@@ -396,6 +398,8 @@ getTextManager=function() return {
 } end
 SaveManagerUI.clearCache()
 b.preview=nil
+b.brandPanel=child(b.infoPanel,'brandPanel',200,50)
+b.brandPanel.setBrands=function(self,brands) self.brands=brands end
 for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
     sw,sh=resolution[1],resolution[2]
     for _,size in ipairs({16,22}) do
@@ -408,20 +412,24 @@ for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
             b.infoPanel.drawRectBorder=function(_,x,y,w,h)
                 badgeCount=badgeCount+1
                 assert(x>=b.previewSize+28 and x+w<=b.infoPanel.width-12)
-                assert(y>=b.brandingY and y+h<b.metadataY)
+                assert(y>=b.brandingY)
             end
             b.infoPanel.drawText=function(_,value,x,y,r,g,blue,a,font)
                 for _,brand in ipairs(save.brands) do
-                    if value==brand.name then
+                    if value==brand.name or value==brand.shortName then
                         brandLabels=brandLabels+1
-                        assert(y>=b.brandingY and y+size<b.metadataY)
+                        assert(y>=b.brandingY)
                         assert(r<0.8 and font==UIFont.Small)
                     end
                 end
             end
             b:drawDetails(b.infoPanel)
-            assert(badgeCount==3 and brandLabels==3, 'Each family gets one complete badge, even when both old and new IDs are saved')
+            SaveManagerUI.brandBadges(b.infoPanel,save.brands,b.previewSize+28,b.brandingY,b.infoPanel.width-b.previewSize-46)
+            assert(badgeCount==10 and brandLabels==10, 'Each family gets one complete badge, even when multiple family IDs are saved')
             contained(b.inventoryPanel,b.infoPanel)
+            contained(b.brandPanel,b.infoPanel)
+            assert(b.brandPanel.y+b.brandPanel.height<b.metadataY)
+            assert(b.inventoryPanel.height>=64, 'Many badges must leave a usable inventory viewport')
             assert(b.inventoryPanel.y>=b.metadataY and b.inventoryPanel.y+b.inventoryPanel.height<=b.detailsY)
             assert(b.detailsY+3*(size+6)<=b.infoPanel.height)
             local marks=0
@@ -436,11 +444,11 @@ for _,resolution in ipairs({{1024,768},{1280,800},{1920,1080}}) do
             b.listbox.itemheight=math.max(72,2*size+32)
             b.listbox.drawText=function(_,value,x,y,r,g,blue,a,font)
                 if y==18+getTextManager():getFontHeight(UIFont.Medium) then
-                    assert(x+SaveManagerUI.measure(font,value)<=b.listbox.width-36-32+12)
+                    assert(x+SaveManagerUI.measure(font,value)<=b.listbox.width-36+12)
                 end
             end
             SaveManagerBrowser.drawSave(b.listbox,0,{item=save,index=2})
-            assert(marks==3)
+            assert(marks==0, 'Save list rows must not draw mod markers')
         end
     end
 end
@@ -449,4 +457,5 @@ assert(SaveManagerUI.brandBadges(nil,save.brands,0,0,0)==0)
 local brandedY=b.metadataY
 save.brands={};b:layoutDetails()
 assert(b.metadataY<brandedY, 'Removing all branded mods restores the original compact header')
+assert(not b.brandPanel.visible)
 print('Saved-mod branding, wrapping, font scaling, date separation and pane containment checks passed')

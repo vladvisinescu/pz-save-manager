@@ -341,6 +341,25 @@ for columns=4,12 do
 end
 local emptyTiles,emptySections,emptyHeight=I.layout({},6,36,16)
 assert(#emptyTiles==0 and #emptySections==0 and emptyHeight==0)
+-- The photographed case: a bat leads, with hammer/knife stacked in the
+-- two-cell gap beside it. Saved order and category boundaries stay intact.
+local hammer={group=1,w=2,h=1,count=1}
+local bat={group=1,w=4,h=2,count=1}
+local knife={group=1,w=2,h=1,count=2}
+local armor={group=2,w=2,h=2,count=1}
+local unsorted={hammer,armor,bat,knife}
+for columns=1,12 do
+    local packed,groups=I.layout(unsorted,columns,36,16)
+    assert(packed[1].entry==bat and packed[2].entry==hammer and packed[3].entry==knife)
+    assert(packed[4].entry==armor and #groups==2 and groups[1].count==4)
+    assert(unsorted[1]==hammer and unsorted[2]==armor and unsorted[3]==bat and unsorted[4]==knife,
+        'Preview sorting must not mutate stored snapshots')
+    if columns==6 then
+        assert(packed[1].x==0 and packed[2].x==4*36 and packed[3].x==4*36)
+        assert(packed[2].y==packed[1].y and packed[3].y==packed[2].y+36,
+            'Small tiles must stack beside the large tile instead of creating another row')
+    end
+end
 local heldTiles,heldSections=I.layout({{group=0,w=1,h=1,count=1}},6,36,16)
 assert(#heldTiles==1 and #heldSections==1 and heldSections[1].title=='In hands')
 -- Older captures take the same policy immediately, preserving stored entries,

@@ -7,6 +7,20 @@ local brands = {
     {ids={"ZomBoy"},name="Zom-Boy",color={0.56,0.72,0.59}},
     {ids={"RVInteriorRepair"},name="Nomad Wheels",color={0.72,0.65,0.49}},
     {ids={"KnoxDeck","RadialReach"},name="Knox Deck",color={0.54,0.66,0.75}},
+    {ids={"CamperVanUI"},name="Camper Van UI",color={0.65,0.72,0.56}},
+    {ids={"KnoxCourier"},name="Knox Courier",color={0.64,0.65,0.75}},
+    {ids={"GunsOfMarz","MarzGuns"},name="Guns of Marz",color={0.75,0.60,0.51}},
+    {ids={"1VCESTANDARD"},name="Vanilla Clothing Expansion",shortName="Vanilla Clothing",color={0.69,0.61,0.73}},
+    -- Exact vehicle IDs from installed KI5 mod.info files. Do not infer the
+    -- family from car-like IDs or a shared library (damnlib / damnlibGlass).
+    {ids={"67gt500","69camaro","69fordMustang","69fordMustangExtra","70chevelle",
+        "76chevyKseries","76chevyKseriesExpanded","77firebird","80manKat1","82oshkoshM911",
+        "82porsche911","83gmcGseriesVans","83gmcVanduraATeam","85chevyStepVan",
+        "85chevyStepVanexpanded","87fordB700","89defender","92amgeneralM998",
+        "92amgeneralM998extra","97bushmaster","KI5campers","KI5trailers"},
+        name="KI5",color={0.61,0.69,0.70}},
+    {ids={"Authentic Z - Current","AuthenticZLite","AuthenticZBackpacks+"},name="Authentic Z",color={0.70,0.65,0.55}},
+    {ids={"VB_CommonSense","BB_CommonSense"},name="Common Sense",color={0.59,0.71,0.65}},
 }
 function M.brands(save)
     local result = {}

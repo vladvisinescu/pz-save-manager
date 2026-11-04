@@ -188,6 +188,11 @@ ISScrollingListBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISPanelJoypad={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISPanel=ISPanelJoypad
 SaveManagerInventoryPanel={new=function() return widget(0,0,200,250) end}
+SaveManagerBrandPanel={new=function()
+    local o=widget(0,0,200,50)
+    function o:setBrands(brands) self.brands=brands end
+    return o
+end}
 ISComboBox={new=function(_,x,y,w,h) return widget(x,y,w,h) end}
 ISButton={new=function(_,x,y,w,h,title,target,callback)
     local o=widget(x,y,w,h);o.title=title;o.target=target;o.onclick=callback;return o

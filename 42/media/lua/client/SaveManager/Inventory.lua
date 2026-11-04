@@ -151,7 +151,8 @@ function I.validIdentity(save,snapshot)
     return matches==1 and primary
 end
 
--- First-fit packing keeps each category in its own grid, with weapon rows first.
+-- First-fit decreasing packs large tiles first, then fills gaps with small
+-- tiles. Sort references only so existing captures retain their saved order.
 -- Footprints are presentation heuristics, not PZ inventory capacity rules.
 function I.layout(entries,columns,cell,line)
     local tiles,sections={},{}
@@ -160,25 +161,37 @@ function I.layout(entries,columns,cell,line)
         local section={title=I.groups[group],group=group,y=y,count=0}
         y=y+line+6
         local occupied,rows={},0
-        for _,entry in ipairs(entries or {}) do
+        local ordered={}
+        for index,entry in ipairs(entries or {}) do
             if entry.group==group and I.isPreviewEntry(entry) then
-                local w,h=math.min(columns,entry.w),entry.h
-                local row,col=0,0
-                local function fits(x,z)
-                    for dy=0,h-1 do for dx=0,w-1 do
-                        if occupied[(z+dy)*columns+x+dx] then return false end
-                    end end
-                    return true
-                end
-                local found=false
-                while not found do
-                    for x=0,columns-w do if fits(x,row) then col=x;found=true;break end end
-                    if not found then row=row+1 end
-                end
-                for dy=0,h-1 do for dx=0,w-1 do occupied[(row+dy)*columns+col+dx]=true end end
-                tiles[#tiles+1]={entry=entry,x=col*cell,y=y+row*cell,w=w*cell,h=h*cell}
-                rows=math.max(rows,row+h);section.count=section.count+entry.count
+                ordered[#ordered+1]={entry=entry,index=index}
             end
+        end
+        table.sort(ordered,function(a,b)
+            local ae,be=a.entry,b.entry
+            local aa,ba=math.min(columns,ae.w)*ae.h,math.min(columns,be.w)*be.h
+            if aa~=ba then return aa>ba end
+            if ae.h~=be.h then return ae.h>be.h end
+            return a.index<b.index
+        end)
+        for _,item in ipairs(ordered) do
+            local entry=item.entry
+            local w,h=math.min(columns,entry.w),entry.h
+            local row,col=0,0
+            local function fits(x,z)
+                for dy=0,h-1 do for dx=0,w-1 do
+                    if occupied[(z+dy)*columns+x+dx] then return false end
+                end end
+                return true
+            end
+            local found=false
+            while not found do
+                for x=0,columns-w do if fits(x,row) then col=x;found=true;break end end
+                if not found then row=row+1 end
+            end
+            for dy=0,h-1 do for dx=0,w-1 do occupied[(row+dy)*columns+col+dx]=true end end
+            tiles[#tiles+1]={entry=entry,x=col*cell,y=y+row*cell,w=w*cell,h=h*cell}
+            rows=math.max(rows,row+h);section.count=section.count+entry.count
         end
         if rows>0 then
             sections[#sections+1]=section

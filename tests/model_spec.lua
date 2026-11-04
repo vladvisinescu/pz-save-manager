@@ -65,6 +65,19 @@ local brandSave={activeMods=membership({'KnoxDeck','ZomBoy','RVInteriorRepair','
 local brands=M.brands(brandSave)
 assert(#brands==3 and brands[1].name=='Zom-Boy' and brands[2].name=='Nomad Wheels' and brands[3].name=='Knox Deck')
 assert(#M.brands({activeMods=membership({'RadialReach'})})==1)
+local extendedIDs={'CamperVanUI','KnoxCourier','GunsOfMarz','MarzGuns','1VCESTANDARD',
+    'KI5campers','82porsche911','KI5trailers','Authentic Z - Current','AuthenticZLite','AuthenticZBackpacks+',
+    'VB_CommonSense','BB_CommonSense'}
+local extended=M.brands({activeMods=membership(extendedIDs)})
+local expected={'Camper Van UI','Knox Courier','Guns of Marz','Vanilla Clothing Expansion','KI5','Authentic Z','Common Sense'}
+assert(#extended==#expected, 'Multiple components of a family must share one badge')
+for i,name in ipairs(expected) do assert(extended[i].name==name) end
+for _,id in ipairs(extendedIDs) do
+    assert(#M.brands({activeMods=membership({id})})==1, 'Recognize the saved ID independently: '..id)
+end
+assert(#M.brands({activeMods=membership({'GunsOfMarzAddon','KI5Example','damnlib','damnlibGlass',
+    'CamperVanUI_T2Preview','CamperVanUI_VanSeats','KnoxCourierExample','AuthenticZExtra','1VCESTANDARDExtra'})})==0,
+    'Libraries, fixtures, addons and similar prefixes must not imply a content family')
 assert(#M.brands({activeMods=membership({'RV_Interior_MP','RV_Interior_Vanilla','ZomBoyAPIDemo','ZomBoyVector9',
     'KnoxDeckExample','ZomBoyExtra','zomboy','DeckHotbarTouch'})})==0, 'Other mods and upstream RV Interior must not receive these brands')
 assert(#M.brands(nil)==0 and #M.brands({})==0)

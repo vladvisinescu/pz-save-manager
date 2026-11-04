@@ -112,7 +112,9 @@ function U.brandBadges(ui,brands,x,y,width)
     local height=getTextManager():getFontHeight(font)+8
     local dx,dy=0,0
     for _,brand in ipairs(brands) do
-        local w=math.min(width,U.measure(font,brand.name)+22)
+        local label=brand.name
+        if brand.shortName and U.measure(font,label)+22>width then label=brand.shortName end
+        local w=math.min(width,U.measure(font,label)+22)
         if dx>0 and dx+w>width then dx=0;dy=dy+height+6 end
         if ui then
             local c=brand.color
@@ -120,7 +122,7 @@ function U.brandBadges(ui,brands,x,y,width)
             ui:drawRectBorder(x+dx,y+dy,w,height,0.22,c[1],c[2],c[3])
             if w>=22 then
                 ui:drawRect(x+dx+6,y+dy+6,2,height-12,0.8,c[1],c[2],c[3])
-                U.clipped(ui,brand.name,x+dx+13,y+dy+4,w-18,font,c[1],c[2],c[3])
+                U.clipped(ui,label,x+dx+13,y+dy+4,w-18,font,c[1],c[2],c[3])
             end
         end
         dx=dx+w+6

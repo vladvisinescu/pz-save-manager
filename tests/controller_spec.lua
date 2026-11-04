@@ -64,6 +64,13 @@ nav:onJoypadNavigateStart_Descendant()
 assert(nav.avatar.joypadNavigate.right==nav.inventoryPanel)
 assert(nav.sortBox.joypadNavigate.right==nav.inventoryPanel)
 assert(nav.inventoryPanel.joypadNavigate.down==nav.modsButton)
+nav.brandPanel={};nav.brandingHeight=54
+nav:onJoypadNavigateStart_Descendant()
+assert(nav.sortBox.joypadNavigate.right==nav.brandPanel)
+assert(nav.brandPanel.joypadNavigate.down==nav.inventoryPanel and nav.inventoryPanel.joypadNavigate.up==nav.brandPanel)
+nav.brandingHeight=0
+nav:onJoypadNavigateStart_Descendant()
+assert(nav.sortBox.joypadNavigate.right==nav.inventoryPanel and nav.inventoryPanel.joypadNavigate.up==nav.sortBox)
 nav.inventoryPanel=nil
 clicked={}
 nav:onJoypadDown_Descendant(nav.sortBox,Joypad.BButton,{})
