@@ -9,6 +9,7 @@ require "SaveManager/UI"
 SaveManagerPresetScreen=ISPanelJoypad:derive("SaveManagerPresetScreen")
 local P=SaveManagerPresetScreen
 local text,rect=SaveManagerUI.clipped,SaveManagerUI.bounds
+local function modCount(ids) return #ids..(#ids==1 and " mod" or " mods") end
 function P:new(editor)
     local o=ISPanelJoypad.new(self,0,0,editor.width,editor.height)
     o.editor=editor
@@ -18,13 +19,14 @@ function P:new(editor)
 end
 function P:createChildren()
     self.list=ISScrollingListBox:new(20,64,400,400)
-    self.list:initialise();self.list.itemheight=52
+    self.list:initialise();self.list.itemheight=math.max(64,getTextManager():getFontHeight(UIFont.Medium)+getTextManager():getFontHeight(UIFont.Small)+18)
     self.list.doDrawItem=function(list,y,item)
         if list.selected==item.index then
-            list:drawRect(0,y,list.width,51,0.95,0.14,0.20,0.16)
-            list:drawRectBorder(2,y+2,list.width-4,48,1,0.46,0.56,0.48)
+            list:drawRect(0,y,list.width,list.itemheight-1,0.95,0.14,0.20,0.16)
+            list:drawRectBorder(2,y+2,list.width-4,list.itemheight-4,1,0.46,0.56,0.48)
         end
-        text(list,item.item.name,12,y+14,list.width-36,UIFont.Medium)
+        text(list,item.item.name,12,y+8,list.width-36,UIFont.Medium)
+        text(list,modCount(item.item.ids),12,y+10+getTextManager():getFontHeight(UIFont.Medium),list.width-36,UIFont.Small,0.63,0.68,0.64)
         return y+list.itemheight
     end
     self.list:setOnMouseDoubleClick(self,P.load)
@@ -34,12 +36,31 @@ function P:createChildren()
         list:setISButtonForA(self.loadButton);list:setISButtonForB(self.backButton)
     end
     self:addChild(self.list)
+    self.preview=ISScrollingListBox:new(440,96,400,368)
+    self.preview:initialise();self.preview.itemheight=self.list.itemheight
+    self.preview.doDrawItem=function(list,y,item)
+        local row=item.item
+        if list.selected==item.index and (self.keyboardPreview or (self.joyfocus and self.joyfocus.focus==list)) then
+            list:drawRectBorder(2,y+2,list.width-4,list.itemheight-4,1,0.46,0.56,0.48)
+        end
+        text(list,row.name,12,y+8,list.width-36,UIFont.Medium,row.available and 0.9 or 0.84,row.available and 0.92 or 0.65,row.available and 0.89 or 0.46)
+        text(list,row.id..(row.status and "  /  "..row.status or ""),12,y+10+getTextManager():getFontHeight(UIFont.Medium),list.width-36,UIFont.Small,0.63,0.68,0.64)
+        return y+list.itemheight
+    end
+    self.preview.onJoypadDown=function(_,button,data)
+        if button==Joypad.BButton then self:close() end
+    end
+    self.preview.onGainJoypadFocus=function(list,data)
+        ISPanelJoypad.onGainJoypadFocus(list,data)
+        list:setISButtonForB(self.backButton)
+    end
+    self:addChild(self.preview)
     self.buttons={}
     local function button(key,title,callback)
         local b=ISButton:new(0,0,200,48,title,self,function()
             if not self.modal then callback(self) end
         end)
-        b:initialise();self:addChild(b);SaveManagerUI.styleButton(b,key=="loadButton")
+        b:initialise();self:addChild(b);SaveManagerUI.styleButton(b,key=="loadButton" or key=="saveButton")
         b.onJoypadDown=function(target,pressed,data)
             if pressed==Joypad.AButton then target:forceClick() else self:controller(pressed,data) end
         end
@@ -55,10 +76,45 @@ function P:createChildren()
 end
 function P:layout()
     rect(self,0,0,self.editor.width,self.editor.height)
-    local left=math.floor(self.width*0.56)
-    rect(self.list,20,64,left-32,self.height-156)
-    for i,b in ipairs(self.buttons) do rect(b,left+8,64+(i-1)*60,self.width-left-28,48) end
+    local left=math.floor(self.width*0.35)
+    local rowHeight=math.max(64,getTextManager():getFontHeight(UIFont.Medium)+getTextManager():getFontHeight(UIFont.Small)+18)
+    self.list.itemheight=rowHeight;self.preview.itemheight=rowHeight
+    rect(self.list,20,64,left-32,self.height-274)
+    rect(self.preview,left+8,96,self.width-left-28,self.height-306)
+    local primaryWidth=math.floor((self.width-52)/2)
+    rect(self.loadButton,20,self.height-190,primaryWidth,48)
+    rect(self.saveButton,32+primaryWidth,self.height-190,self.width-52-primaryWidth,48)
+    local secondaryWidth=math.floor((self.width-76)/4)
+    for i,b in ipairs({self.importButton,self.exportButton,self.deleteButton,self.backButton}) do
+        rect(b,20+(i-1)*(secondaryWidth+12),self.height-130,secondaryWidth,48)
+    end
     if self.modal then self:centerModal(self.modal) end
+end
+function P:refreshPreview()
+    local selected=self:selectedPreset()
+    if self.previewPreset==selected then return end
+    self.previewPreset=selected
+    self.keyboardPreview=false
+    self.preview:clear()
+    self.previewSummary=nil
+    if not selected then return end
+    local rows,missing,unavailable={},0,0
+    local mods=self.editor.session.model.mods
+    for _,id in ipairs(selected.ids) do
+        local data=mods[id]
+        if not data then missing=missing+1 elseif not data.isAvailable then unavailable=unavailable+1 end
+        rows[#rows+1]={id=id,name=data and data.name or id,available=data and data.isAvailable or false,
+            status=not data and "Missing" or (not data.isAvailable and "Unavailable" or nil)}
+    end
+    table.sort(rows,function(a,b)
+        if a.available~=b.available then return not a.available end
+        local an,bn=string.lower(a.name),string.lower(b.name)
+        if an~=bn then return an<bn end
+        return a.id<b.id
+    end)
+    for _,row in ipairs(rows) do self.preview:addItem(row.name,row) end
+    self.previewSummary=modCount(rows)..(missing>0 and "  /  "..missing.." missing" or "")
+        ..(unavailable>0 and "  /  "..unavailable.." unavailable" or "")
 end
 function P:selectedPreset()
     local selected=self.list.items[self.list.selected]
@@ -79,12 +135,16 @@ function P:refresh(name)
         if preset==name then self.list.selected=#self.list.items end
     end
     if #self.list.items>0 then self.list:ensureVisible(self.list.selected) end
+    self:refreshPreview()
 end
 function P:focus(target)
+    if target==self.list then self.keyboardPreview=false
+    elseif target==self.preview then self.keyboardPreview=true end
     if self.joyfocus then self.joyfocus.focus=target;updateJoypadFocus(self.joyfocus) end
 end
 function P:open()
     self.message=nil
+    self.keyboardPreview=false
     self:refresh();self:layout();self:setVisible(true);self:bringToTop()
     self.joyfocus=self.editor.joyfocus
     self:focus(self.list)
@@ -98,12 +158,15 @@ function P:prerender()
     ISPanelJoypad.prerender(self)
     text(self,"MOD PRESETS",20,16,self.width-40,UIFont.Large)
     local selected=self:selectedPreset()
+    self:refreshPreview()
     self.loadButton:setEnable(selected~=nil and not self.modal)
     self.exportButton:setEnable(selected~=nil and not self.modal)
     self.deleteButton:setEnable(selected~=nil and not self.modal)
     self.saveButton:setEnable(self.library~=nil and not self.modal)
     self.importButton:setEnable(self.library~=nil and not self.modal)
     if not selected then text(self,"No presets",32,82,self.list.width-36,UIFont.Medium) end
+    text(self,self.previewSummary or "Preset contents",self.preview.x,64,self.preview.width,UIFont.Small,0.67,0.72,0.68)
+    if selected and #selected.ids==0 then text(self,"No mods",self.preview.x+12,108,self.preview.width-36,UIFont.Medium) end
     text(self,self.message or "Shared with the vanilla Mods screen",20,self.height-74,self.width-40,UIFont.Small)
     text(self,"Loading replaces the draft. Review changes before Apply.",20,self.height-42,self.width-40,UIFont.Small,0.67,0.72,0.68)
 end
@@ -196,9 +259,14 @@ function P:controller(button,data)
     elseif button==Joypad.BButton then self:close() end
 end
 function P:onJoypadNavigateStart_Descendant()
-    self.list.joypadNavigate={right=self.loadButton,down=self.backButton}
-    for i,b in ipairs(self.buttons) do
-        b.joypadNavigate={left=self.list,up=self.buttons[i-1] or self.list,down=self.buttons[i+1] or self.list}
+    self.list.joypadNavigate={right=self.preview,down=self.loadButton}
+    self.preview.joypadNavigate={left=self.list,down=self.saveButton}
+    self.loadButton.joypadNavigate={up=self.list,right=self.saveButton,down=self.importButton}
+    self.saveButton.joypadNavigate={up=self.preview,left=self.loadButton,down=self.backButton}
+    local secondary={self.importButton,self.exportButton,self.deleteButton,self.backButton}
+    for i,b in ipairs(secondary) do
+        b.joypadNavigate={left=secondary[i-1] or self.list,right=secondary[i+1] or self.preview,
+            up=i<=2 and self.loadButton or self.saveButton}
     end
 end
 function P:onJoypadDown_Descendant(child,button,data)
@@ -208,8 +276,14 @@ function P:keyboard(key)
     if self.modal then return end
     if key==Keyboard.KEY_ESCAPE then self:close()
     elseif key==Keyboard.KEY_RETURN then self.loadButton:forceClick()
+    elseif key==Keyboard.KEY_TAB then
+        self.keyboardPreview=not self.keyboardPreview
+        self:refreshPreview()
+        self:focus(self.keyboardPreview and self.preview or self.list)
     elseif key==Keyboard.KEY_UP or key==Keyboard.KEY_DOWN then
-        self.list.selected=math.max(1,math.min(#self.list.items,self.list.selected+(key==Keyboard.KEY_UP and -1 or 1)))
-        if #self.list.items>0 then self.list:ensureVisible(self.list.selected) end
+        local list=self.keyboardPreview and self.preview or self.list
+        list.selected=math.max(1,math.min(#list.items,list.selected+(key==Keyboard.KEY_UP and -1 or 1)))
+        if #list.items>0 then list:ensureVisible(list.selected) end
+        self:refreshPreview()
     end
 end

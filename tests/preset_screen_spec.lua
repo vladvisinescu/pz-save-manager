@@ -69,7 +69,7 @@ end
 ISTextBox={new=function(_,x,y,w,h,prompt,default,target,callback) return modal(true,x,y,w,h,prompt,default,target,callback) end}
 ISModalDialog={new=function(_,x,y,w,h,prompt,yesno,target,callback) return modal(false,x,y,w,h,prompt,nil,target,callback) end}
 Joypad={AButton=1,BButton=2,XButton=3,YButton=4}
-Keyboard={KEY_ESCAPE=1,KEY_RETURN=2,KEY_UP=3,KEY_DOWN=4,KEY_Y=5,KEY_X=6,KEY_P=7}
+Keyboard={KEY_ESCAPE=1,KEY_RETURN=2,KEY_UP=3,KEY_DOWN=4,KEY_Y=5,KEY_X=6,KEY_P=7,KEY_TAB=8}
 local focused
 updateJoypadFocus=function(data) focused=data.focus end
 SandboxOptions={isValidPresetName=function() return true end}
@@ -91,7 +91,8 @@ end
 local reviewed,loaded,applied,finished=0,nil,0,0
 local draft={'draft','missing'}
 local editor={width=1080,height=656,joyfocus={},presetsButton={},search={unfocus=function() end},
-    session={presetIDs=function() return {table.unpack(draft)} end,
+    session={model={mods={one={name='Installed mod',isAvailable=true},disabled={name='Unavailable mod',isAvailable=false}}},
+        presetIDs=function() return {table.unpack(draft)} end,
         loadPreset=function(_,ids) loaded=ids;return true,1,2 end},
     review=function() reviewed=reviewed+1 end}
 local panel=SaveManagerPresetScreen:new(editor)
@@ -101,8 +102,14 @@ assert(panel.wantMouseEvents and panel.list.items[1].item.name=='Alpha' and focu
 panel.list:onGainJoypadFocus(editor.joyfocus)
 assert(panel.list.hintA==panel.loadButton and panel.list.hintB==panel.backButton)
 panel:onJoypadNavigateStart_Descendant()
-assert(panel.list.joypadNavigate.right==panel.loadButton)
-assert(panel.deleteButton.joypadNavigate.down==panel.backButton)
+assert(panel.list.joypadNavigate.right==panel.preview and panel.preview.joypadNavigate.left==panel.list)
+assert(panel.deleteButton.joypadNavigate.right==panel.backButton)
+assert(panel.loadButton.joypadNavigate.right==panel.saveButton and panel.saveButton.joypadNavigate.down==panel.backButton)
+assert(panel.preview.items[1].item.name=='Installed mod' and panel.previewSummary=='1 mod')
+panel.list.selected=2;panel:prerender()
+assert(panel.preview.items[1].item.id=='missing' and panel.preview.items[1].item.status=='Missing')
+assert(panel.previewSummary=='1 mod  /  1 missing' and #writes==0 and loaded==nil)
+panel.list.selected=1;panel:prerender()
 for _,size in ipairs({{880,629,1024,768},{1080,656,1280,800},{1080,680,1920,1080}}) do
     editor.width,editor.height,sw,sh=table.unpack(size)
     for _,fontSize in ipairs({16,22}) do
@@ -111,11 +118,42 @@ for _,size in ipairs({{880,629,1024,768},{1080,656,1280,800},{1080,680,1920,1080
             assert(child.x>=0 and child.y>=0 and child.width>0 and child.height>0)
             assert(child.x+child.width<=panel.width and child.y+child.height<panel.height-74)
         end
-        assert(panel.list.x+panel.list.width<panel.loadButton.x)
+        assert(panel.list.x+panel.list.width<panel.preview.x)
+        assert(panel.preview.y+panel.preview.height<panel.loadButton.y)
+        assert(panel.list.y+panel.list.height<panel.loadButton.y)
+        assert(panel.loadButton.x+panel.loadButton.width<panel.saveButton.x)
+        assert(panel.loadButton.y+panel.loadButton.height<panel.importButton.y)
+        assert(panel.deleteButton.x+panel.deleteButton.width<panel.backButton.x)
     end
 end
+-- Large libraries and selected contents stay scrollable without writes or
+-- dependency activation. Repeated frames retain the cached preview rows.
+local originalLibrary=library
+library={presets={}}
+local ids={'disabled','missing','one'}
+for i=1,100 do
+    local id='mod-'..i
+    ids[#ids+1]=id
+    editor.session.model.mods[id]={name='Installed '..i,isAvailable=true}
+    library.presets['Preset '..i]={id}
+end
+library.presets['Selected']=ids
+panel:refresh('Selected');panel:prerender()
+assert(#panel.list.items==101 and #panel.preview.items==103)
+assert(panel.previewSummary=='103 mods  /  1 missing  /  1 unavailable')
+assert(not panel.preview.items[1].item.available and not panel.preview.items[2].item.available)
+local cached=panel.preview.items[1]
+for i=1,60 do panel:prerender() end
+assert(panel.preview.items[1]==cached and #writes==0 and loaded==nil)
+panel:keyboard(Keyboard.KEY_TAB);panel:keyboard(Keyboard.KEY_DOWN)
+assert(focused==panel.preview and panel.preview.selected==2)
+panel:keyboard(Keyboard.KEY_TAB);assert(focused==panel.list)
+library.presets.Empty={};panel:refresh('Empty');panel:prerender()
+assert(#panel.preview.items==0 and panel.previewSummary=='0 mods')
+library=originalLibrary;panel:refresh('Alpha')
 -- Dialogs bind draft content and preset names, block background actions and
 -- preserve focus through the text-input -> overwrite-confirmation transition.
+panel:focus(panel.preview);assert(panel.keyboardPreview)
 panel.saveButton:forceClick()
 local entry=panel.modal
 assert(entry.capture and entry.onTop and focused==entry and entry.validate('Valid'))
@@ -128,7 +166,7 @@ local confirmation=panel.modal
 assert(confirmation and focused==confirmation and #writes==0)
 confirmation:submit('YES')
 assert(#writes==1 and writes[1].name=='Alpha' and writes[1].ids[1]=='draft' and writes[1].ids[2]=='missing')
-assert(focused==panel.list and panel.modal==nil and reviewed==0)
+assert(focused==panel.list and not panel.keyboardPreview and panel.modal==nil and reviewed==0)
 panel.deleteButton:forceClick();panel.list.selected=2
 panel.modal:submit('NO');assert(#writes==1)
 panel.list.selected=1;panel.deleteButton:forceClick();panel.list.selected=2
