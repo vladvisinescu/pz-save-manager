@@ -121,6 +121,40 @@ player.isDead=function() return false end
 error=nativeError
 assert(errorCalls==0,'Expected thumbnail fallback must not increment the game error counter')
 
+-- Build 42.22 removed the Last Stand visual methods. Kahlua reports missing
+-- calls to the debugger even if pcall catches the exception.
+local nativePcall,protectedFailures=pcall,0
+pcall=function(...)
+    local ok,result=nativePcall(...)
+    if not ok then protectedFailures=protectedFailures+1 end
+    return ok,result
+end
+local getHumanVisual=player.getHumanVisual
+player.getHumanVisual=function() return {} end
+assert(not P.capture(player,save.folder,{}))
+player.getHumanVisual=getHumanVisual
+local newDescriptor=SurvivorDesc.new
+SurvivorDesc.new=function(register)
+    local result=newDescriptor(register)
+    result.getHumanVisual=function() return {} end
+    return result
+end
+assert(not P.descriptor(save,snapshot,{}))
+SurvivorDesc.new=newDescriptor
+local visualFactory=ItemVisual.createLastStandItem
+ItemVisual.createLastStandItem=nil
+assert(not P.descriptor(save,snapshot,{}).worn.Shirt)
+ItemVisual.createLastStandItem=visualFactory
+local populateVisuals=player.getItemVisuals
+player.getItemVisuals=function(_,out)
+    out.size=function() return 1 end
+    out.get=function() return {} end
+end
+assert(#assert(P.capture(player,save.folder,{})).clothing==0)
+player.getItemVisuals=populateVisuals
+pcall=nativePcall
+assert(protectedFailures==0,'Missing visual methods must not raise a caught Lua error')
+
 local itemFactory=ItemVisual.createLastStandItem
 getScriptManager=function() return {FindItem=function() return nil end} end
 ItemVisual.createLastStandItem=function() error('Unknown scripts must not be instantiated') end

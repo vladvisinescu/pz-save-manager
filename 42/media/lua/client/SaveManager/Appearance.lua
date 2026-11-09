@@ -10,20 +10,27 @@ function P.capture(player, folder, loadedIDs)
     local ok, result = pcall(function()
         if not player or type(folder) ~= "string" or folder == "" then return nil end
         if player:isDead() then return nil end
+        local human = player:getHumanVisual()
+        -- Build 42.22 removed the Last Stand visual export. Kahlua can break
+        -- into its debugger on a missing method even inside pcall.
+        if not human or not human.getLastStandString then return nil end
         local descriptor = player:getDescriptor()
         local snapshot = {
             version = 1, folder = folder,
             forename = descriptor:getForename(), surname = descriptor:getSurname(),
-            female = descriptor:isFemale(), human = player:getHumanVisual():getLastStandString(),
+            female = descriptor:isFemale(), human = human:getLastStandString(),
             clothing = {}, mods = {},
         }
         for i, id in ipairs(loadedIDs or {}) do snapshot.mods[i] = id end
         local visuals = ItemVisuals.new()
         player:getItemVisuals(visuals)
         for i = 0, visuals:size() - 1 do
-            local valid,value = pcall(function() return visuals:get(i):getLastStandString() end)
-            if valid and supportedVisual(value) and #snapshot.clothing<64 then
-                snapshot.clothing[#snapshot.clothing + 1] = value
+            local visual = visuals:get(i)
+            if visual and visual.getLastStandString then
+                local valid,value = pcall(function() return visual:getLastStandString() end)
+                if valid and supportedVisual(value) and #snapshot.clothing<64 then
+                    snapshot.clothing[#snapshot.clothing + 1] = value
+                end
             end
         end
         return snapshot
@@ -69,7 +76,8 @@ function P.descriptor(save, snapshot, loadedIDs)
         local desc = SurvivorDesc.new(false)
         desc:setForename(snapshot.forename); desc:setSurname(snapshot.surname)
         desc:setFemale(snapshot.female)
-        if not desc:getHumanVisual():loadLastStandString(snapshot.human) then return nil end
+        local human = desc:getHumanVisual()
+        if not human or not human.loadLastStandString or not human:loadLastStandString(snapshot.human) then return nil end
         local locations={}
         for _, value in ipairs(snapshot.clothing) do
             -- Item factories resolve installed scripts; missing, unsupported or
@@ -86,6 +94,7 @@ function P.descriptor(save, snapshot, loadedIDs)
                 if not script then skip("missing script");return end
                 local asset=script.getClothingItemAsset and script:getClothingItemAsset()
                 if asset and not asset:isReady() then skip("asset loading",true,asset);return end
+                if not ItemVisual or not ItemVisual.createLastStandItem then skip("visual import unavailable");return end
                 local item=ItemVisual.createLastStandItem(value)
                 if not item then skip("item unavailable");return end
                 local bodyLocation=item:IsInventoryContainer() and item:canBeEquipped() or item:getBodyLocation()
