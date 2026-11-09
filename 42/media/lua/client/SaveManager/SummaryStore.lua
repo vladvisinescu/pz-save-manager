@@ -137,7 +137,9 @@ end
 local function currentFolder()
     if isClient() or isServer() then return nil end
     local world=getWorld()
-    return world:getGameMode()..getFileSeparator()..world:getWorld()
+    local mode=world:getGameMode()
+    if type(mode)~="string" then mode=mode:toString() end
+    return mode..getFileSeparator()..world:getWorld()
 end
 function S.onGameStart()
     pcall(function() local folder=currentFolder();if folder then S.write(folder,nil) end end)

@@ -115,6 +115,7 @@ multi=true;callbacks.start();callbacks.save();assert(S.read(save),'Multiplayer e
 
 -- Proton uses the Windows separator. Capture and metadata lookup must share
 -- the same folder key as native browser discovery, not Sandbox/Sandbox/Test.
+getWorld=function() return {getGameMode=function() return {toString=function() return 'Sandbox' end} end,getWorld=function() return 'Test' end} end
 multi=false;separator='\\'
 local windowsFolder='Sandbox\\Test'
 getSaveInfo=function(path)

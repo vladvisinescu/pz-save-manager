@@ -88,6 +88,7 @@ assert(S.write(folder,s));callbacks.start();assert(not S.read(save))
 callbacks.save();assert(S.read(save).entries[1].text=="New")
 -- Failed identity must invalidate, without running capture callbacks.
 save.players[1].sqlID=2;before=calls;callbacks.save();assert(not S.read(save) and calls==before);save.players[1].sqlID=1
+getWorld=function() return {getGameMode=function() return {toString=function() return "Sandbox" end} end,getWorld=function() return "Test" end} end
 separator="\\";folder="Sandbox\\Test";save.folder=folder
 callbacks.save();assert(S.read(save), "native Windows separator must be preserved")
 for i=1,7 do assert(API.registerSummaryProvider("Limit.provider"..i,{label="Limit",schemaVersion=1,capture=function() return {text="ok"} end})) end

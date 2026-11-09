@@ -317,6 +317,9 @@ getSaveInfo=function() return {lastPlayed=date,players=save.players} end
 getTimestamp=function() return 1792250000 end
 callbacks.start();assert(not S.read(save))
 callbacks.save();assert(S.read(save))
+getWorld=function() return {getGameMode=function() return {toString=function() return 'Sandbox' end} end,getWorld=function() return 'Test' end} end
+callbacks.start();assert(not S.read(save),'The Build 42.22 game mode must invalidate inventory at game start')
+callbacks.save();assert(S.read(save),'The Build 42.22 game mode must capture inventory on save')
 local healthyRoot=root
 root=container({food,item('food','Mod.Odd+Food'),water})
 callbacks.save()

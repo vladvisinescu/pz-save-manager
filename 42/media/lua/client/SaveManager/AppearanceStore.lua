@@ -205,7 +205,9 @@ local function currentFolder()
     local world=getWorld()
     -- getSaveInfo and browser discovery use the engine's native separator.
     -- Proton runs the Windows build, where a slash is not recognized here.
-    return world:getGameMode()..getFileSeparator()..world:getWorld()
+    local mode=world:getGameMode()
+    if type(mode)~="string" then mode=mode:toString() end
+    return mode..getFileSeparator()..world:getWorld()
 end
 
 function S.onGameStart()
