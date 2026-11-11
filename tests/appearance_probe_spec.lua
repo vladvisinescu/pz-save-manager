@@ -221,5 +221,83 @@ end}
 assert(widget:onMouseDown(20,20) and widget.avatarPanel.mouseDown and cancelled==1,
     'The fixed parent must forward dragging and cancel travel through the native model input')
 SaveManagerPreviewMotion=nil
+
+-- Build 42.22.2 exposes visual properties but no Last Stand serialization.
+-- Feed the save capture back through the normal mannequin entry point.
+local function color(r,g,b)
+    return {getRedInt=function() return r end,getGreenInt=function() return g end,
+        getBlueInt=function() return b end,r=r,g=g,b=b}
+end
+ImmutableColor={new=function(r,g,b,a)
+    assert(a==1)
+    return color(math.floor(r*255+0.5),math.floor(g*255+0.5),math.floor(b*255+0.5))
+end}
+local function visualWithProperties(properties)
+    local visual={}
+    for name in pairs(properties) do
+        visual['get'..name]=function() return properties[name] end
+        visual['set'..name]=function(_,value) properties[name]=value end
+    end
+    return visual
+end
+local function humanProperties()
+    return {HairColor=color(159,108,43),BeardColor=color(27,23,22),
+        NaturalHairColor=color(110,90,65),NaturalBeardColor=color(110,90,65),
+        SkinColor=color(255,255,255),BodyHairIndex=-1,SkinTextureIndex=2,
+        SkinTextureName='FemaleBody03',HairModel='Long',BeardModel=''}
+end
+local sourceHuman=humanProperties()
+local restoredHuman={}
+for field in pairs(sourceHuman) do restoredHuman[field]=false end
+local capturedHuman=visualWithProperties(sourceHuman)
+capturedHuman.getSkinTexture=capturedHuman.getSkinTextureName
+player.getHumanVisual=function() return capturedHuman end
+SurvivorDesc.new=function(register)
+    local result=newDescriptor(register)
+    result.getHumanVisual=function() return visualWithProperties(restoredHuman) end
+    return result
+end
+
+local asset={isReady=function() return ready end,
+    getBaseTextures=function() return javaList({'base'}) end,
+    getTextureChoices=function() return javaList({'first','second','third'}) end}
+local outfit={ItemType='Modded.Shirt-Black',Tint=color(8,16,32),Hue=0.25,BaseTexture=0,TextureChoice=2,
+    AlternateModelName='Alternate',Decal='Patch'}
+local outfitVisual=visualWithProperties(outfit)
+outfitVisual.getClothingItem=function() return asset end
+player.getItemVisuals=function(_,out)
+    local visuals=javaList({{},outfitVisual})
+    out.size,out.get=visuals.size,visuals.get
+end
+local restoredOutfit={}
+for field in pairs(outfit) do restoredOutfit[field]=false end
+local itemVisual=visualWithProperties(restoredOutfit)
+itemVisual.getClothingItem=outfitVisual.getClothingItem
+local shirtScript={getClothingItemAsset=function() return asset end}
+getScriptManager=function()
+    return {FindItem=function(_,id) if id==outfit.ItemType then return shirtScript end end}
+end
+ItemVisual={}
+instanceItem=function(id)
+    assert(id==outfit.ItemType)
+    return {getBodyLocation=item.getBodyLocation,IsInventoryContainer=item.IsInventoryContainer,
+        getVisual=function() return itemVisual end}
+end
+local current=assert(P.capture(player,save.folder,{'PZSaveManager'}),
+    'A Build 42.22.2 survivor should produce a snapshot without the removed export')
+assert(#current.clothing==1)
+local currentWidget=assert(P.widget(save,current,{},12,12,230,420),
+    'The browser should show a mannequin without the removed import')
+assert(currentWidget.descriptor.worn.Shirt)
+assert(restoredHuman.HairModel=='Long' and restoredHuman.BeardModel=='' and restoredHuman.BodyHairIndex==-1)
+assert(restoredHuman.SkinTextureIndex==2 and restoredHuman.SkinTextureName=='FemaleBody03')
+assert(restoredHuman.HairColor.r==159 and restoredHuman.NaturalHairColor.g==90 and restoredHuman.BeardColor.b==22)
+assert(restoredOutfit.Tint.b==32 and restoredOutfit.Hue==0.25 and restoredOutfit.BaseTexture==0)
+assert(restoredOutfit.TextureChoice==2 and restoredOutfit.AlternateModelName=='Alternate' and restoredOutfit.Decal=='Patch')
+ready=false
+local unavailable,_,waiting,assets=P.widget(save,current,{},12,12,230,420)
+assert(not unavailable and waiting and assets[1]==asset)
+ready=true
+
 require=realRequire
 print('Best-effort appearance reconstruction, omissions and native renderer fallback checks passed')

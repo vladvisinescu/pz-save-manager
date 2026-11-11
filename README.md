@@ -88,6 +88,8 @@ The browser always tries the captured 3D character first and falls back to the t
 
 Starting a single-player session invalidates its old appearance snapshot. Successful saves replace it; failed captures leave it unavailable. Confirmed whole-save deletion invalidates its snapshot. Snapshots stay local and are not transferred when syncing mod code.
 
+Build 42.22.2 removed the Last Stand appearance serialization methods. Save Manager now captures and restores appearance fields through the remaining game APIs on that build. If a preview disappeared after upgrading, restart with the updated mod and save once in the affected world to create a fresh capture.
+
 Capture folder keys use PZ's `getFileSeparator()`, matching native save discovery and metadata lookup on macOS, Linux, Windows and Windows under Proton. They do not infer the game platform from the host operating system. Expected capture/identity/body rejection returns a thumbnail fallback without deliberately raising `error()` (which Kahlua logs even inside `pcall`). Native and Proton installations may use different PZ user directories; each keeps its own local cache.
 
 ## Inventory preview

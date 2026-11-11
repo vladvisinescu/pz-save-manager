@@ -6,32 +6,131 @@ local function supportedVisual(value)
     return type(value)=="string" and #value<=4096 and value:match("^version=1;type=[%w_%-]+%.[%w_%-]+;")
 end
 
+-- Keep the existing cache format when Build 42.22+ has no Last Stand codec.
+local function writeField(fields,key,value)
+    if type(value)=="number" and value>-math.huge and value<math.huge then value=tostring(value) end
+    if type(value)=="string" and not value:find("[%z;\r\n]") then
+        fields[#fields+1]=key.."="..value..";"
+    end
+end
+
+local function readFields(value)
+    local fields={}
+    for key,field in value:gmatch("(%a%w*)=([^;]*);") do fields[key]=field end
+    return fields
+end
+
+local function encodeColor(color)
+    if color then return table.concat({color:getRedInt(),color:getGreenInt(),color:getBlueInt()},",") end
+end
+
+local function decodeColor(value)
+    if not value then return nil end
+    local r,g,b=value:match("^(%d%d?%d?),(%d%d?%d?),(%d%d?%d?)$")
+    if not r then return nil end
+    r,g,b=tonumber(r),tonumber(g),tonumber(b)
+    if r<=255 and g<=255 and b<=255 then return ImmutableColor.new(r/255,g/255,b/255,1) end
+end
+
+local humanFields={
+    {"hairColor","getHairColor","setHairColor",encodeColor,decodeColor},
+    {"beardColor","getBeardColor","setBeardColor",encodeColor,decodeColor},
+    {"naturalHairColor","getNaturalHairColor","setNaturalHairColor",encodeColor,decodeColor},
+    {"naturalBeardColor","getNaturalBeardColor","setNaturalBeardColor",encodeColor,decodeColor},
+    {"skinColor","getSkinColor","setSkinColor",encodeColor,decodeColor},
+    {"bodyHair","getBodyHairIndex","setBodyHairIndex",nil,tonumber},
+    {"skinTexture","getSkinTextureIndex","setSkinTextureIndex",nil,tonumber},
+    {"skinTextureName","getSkinTexture","setSkinTextureName"},
+    {"hairModel","getHairModel","setHairModel"},
+    {"beardModel","getBeardModel","setBeardModel"},
+}
+
+local function captureHuman(human)
+    if not human then return nil end
+    if human.getLastStandString then return human:getLastStandString() end
+    if not human.getSkinTexture then return nil end
+    local fields={"version=1;"}
+    for _,field in ipairs(humanFields) do
+        local key,getter,encode=field[1],field[2],field[4]
+        local value=human[getter](human)
+        if encode then value=encode(value) end
+        writeField(fields,key,value)
+    end
+    return table.concat(fields)
+end
+
+local function restoreHuman(human,value)
+    if not human then return false end
+    if human.loadLastStandString then return human:loadLastStandString(value) end
+    if not human.setSkinTextureName then return false end
+    local fields=readFields(value)
+    local restored=false
+    for _,field in ipairs(humanFields) do
+        local key,setter,decode=field[1],field[3],field[5]
+        local data=fields[key]
+        if data and decode then data=decode(data) end
+        if data~=nil then
+            human[setter](human,data)
+            restored=true
+        end
+    end
+    return restored
+end
+
+local function captureClothing(visual)
+    if not visual then return nil end
+    if visual.getLastStandString then return visual:getLastStandString() end
+    if not visual.getItemType then return nil end
+    local fullType=visual:getItemType()
+    if not fullType or not fullType:match("^[%w_%-]+%.[%w_%-]+$") then return nil end
+    local fields={"version=1;type="..fullType..";"}
+    writeField(fields,"tint",encodeColor(visual:getTint()))
+    writeField(fields,"hue",visual:getHue())
+    writeField(fields,"baseTexture",visual:getBaseTexture())
+    writeField(fields,"textureChoice",visual:getTextureChoice())
+    writeField(fields,"alternateModel",visual:getAlternateModelName())
+    local asset=visual:getClothingItem()
+    if asset and asset:isReady() then writeField(fields,"decal",visual:getDecal(asset)) end
+    return table.concat(fields)
+end
+
+local function validTexture(index,textures)
+    return index and index>=0 and index<textures:size() and index==math.floor(index)
+end
+
+local function restoreClothing(visual,asset,value)
+    local fields=readFields(value)
+    local tint=decodeColor(fields.tint)
+    if tint then visual:setTint(tint) end
+    local hue=tonumber(fields.hue)
+    if hue and hue>=-1 and hue<=1 then visual:setHue(hue) end
+    local baseTexture,textureChoice=tonumber(fields.baseTexture),tonumber(fields.textureChoice)
+    if baseTexture and validTexture(baseTexture,asset:getBaseTextures()) then visual:setBaseTexture(baseTexture) end
+    if textureChoice and validTexture(textureChoice,asset:getTextureChoices()) then visual:setTextureChoice(textureChoice) end
+    if fields.alternateModel then visual:setAlternateModelName(fields.alternateModel) end
+    if fields.decal then visual:setDecal(fields.decal) end
+end
+
 function P.capture(player, folder, loadedIDs)
     local ok, result = pcall(function()
         if not player or type(folder) ~= "string" or folder == "" then return nil end
         if player:isDead() then return nil end
-        local human = player:getHumanVisual()
-        -- Build 42.22 removed the Last Stand visual export. Kahlua can break
-        -- into its debugger on a missing method even inside pcall.
-        if not human or not human.getLastStandString then return nil end
+        local human = captureHuman(player:getHumanVisual())
+        if not human then return nil end
         local descriptor = player:getDescriptor()
         local snapshot = {
             version = 1, folder = folder,
             forename = descriptor:getForename(), surname = descriptor:getSurname(),
-            female = descriptor:isFemale(), human = human:getLastStandString(),
+            female = descriptor:isFemale(), human = human,
             clothing = {}, mods = {},
         }
         for i, id in ipairs(loadedIDs or {}) do snapshot.mods[i] = id end
         local visuals = ItemVisuals.new()
         player:getItemVisuals(visuals)
         for i = 0, visuals:size() - 1 do
-            local visual = visuals:get(i)
-            if visual and visual.getLastStandString then
-                local valid,value = pcall(function() return visual:getLastStandString() end)
-                if valid and supportedVisual(value) and #snapshot.clothing<64 then
-                    snapshot.clothing[#snapshot.clothing + 1] = value
-                end
-            end
+            local valid,value = pcall(captureClothing,visuals:get(i))
+            if valid and supportedVisual(value) then snapshot.clothing[#snapshot.clothing + 1] = value end
+            if #snapshot.clothing==64 then break end
         end
         return snapshot
     end)
@@ -76,8 +175,7 @@ function P.descriptor(save, snapshot, loadedIDs)
         local desc = SurvivorDesc.new(false)
         desc:setForename(snapshot.forename); desc:setSurname(snapshot.surname)
         desc:setFemale(snapshot.female)
-        local human = desc:getHumanVisual()
-        if not human or not human.loadLastStandString or not human:loadLastStandString(snapshot.human) then return nil end
+        if not restoreHuman(desc:getHumanVisual(),snapshot.human) then return nil end
         local locations={}
         for _, value in ipairs(snapshot.clothing) do
             -- Item factories resolve installed scripts; missing, unsupported or
@@ -94,16 +192,21 @@ function P.descriptor(save, snapshot, loadedIDs)
                 if not script then skip("missing script");return end
                 local asset=script.getClothingItemAsset and script:getClothingItemAsset()
                 if asset and not asset:isReady() then skip("asset loading",true,asset);return end
-                if not ItemVisual or not ItemVisual.createLastStandItem then skip("visual import unavailable");return end
-                local item=ItemVisual.createLastStandItem(value)
+                local import=ItemVisual and ItemVisual.createLastStandItem
+                local item
+                if import then item=import(value)
+                elseif instanceItem then item=instanceItem(fullType)
+                else skip("visual import unavailable");return end
                 if not item then skip("item unavailable");return end
                 local bodyLocation=item:IsInventoryContainer() and item:canBeEquipped() or item:getBodyLocation()
                 if not bodyLocation or tostring(bodyLocation)=="" then skip("no equipment slot");return end
                 local location=tostring(bodyLocation)
                 if locations[location] then return end
-                local asset=item:getVisual():getClothingItem()
+                local visual=item:getVisual()
+                local asset=visual and visual:getClothingItem()
                 if not asset then skip("missing clothing asset");return end
                 if not asset:isReady() then skip("asset loading",true,asset);return end
+                if not import then restoreClothing(visual,asset,value) end
                 desc:setWornItem(bodyLocation,item)
                 locations[location]=true
             end)
