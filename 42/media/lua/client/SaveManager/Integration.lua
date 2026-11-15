@@ -1,6 +1,7 @@
 require "OptionScreens/MainScreen"
 require "SaveManager/Diagnostics"
 require "SaveManager/Browser"
+require "SaveManager/LoadPrompt"
 require "SaveManager/PreviewWarmup"
 require "SaveManager/NewMods"
 if isDemo() then return end
@@ -48,11 +49,25 @@ local function openBrowser(item, x, y)
     nativeMenu({internal = "LOAD"}, x, y)
 end
 MainScreen.onMenuItemMouseDownMainMenu = function(item, x, y)
+    if SaveManagerLoadPrompt.modal then return end
     if item.internal=="MODS" and MainScreen.instance and not MainScreen.instance.inGame then
         return openGlobalMods(item,x,y)
     end
     if item.internal == "LOAD" then
         return openBrowser(item, x, y)
+    end
+    if item.internal == "LATESTSAVE" then
+        local main = MainScreen.instance
+        local mode, name = MainScreen.latestSaveGameMode, MainScreen.latestSaveWorld
+        if main and not main.inGame and not main.continueDisabled and main.delay <= 0
+            and not main.tutorialButton and not main.checkSavefileModal
+            and mode and mode ~= "Multiplayer" and name then
+            return SaveManagerLoadPrompt.request(mode .. getFileSeparator() .. name, function()
+                if MainScreen.latestSaveGameMode == mode and MainScreen.latestSaveWorld == name then
+                    nativeMenu(item, x, y)
+                end
+            end)
+        end
     end
     return nativeMenu(item, x, y)
 end
@@ -119,6 +134,7 @@ Events.OnMainMenuEnter.Add(function() SaveManagerNewMods.scan() end)
 -- The native global handler navigates even while an entry is focused.
 Events.OnKeyPressed.Remove(LoadGameScreen.OnKeyPressed)
 Events.OnKeyPressed.Add(function(key)
+    if SaveManagerLoadPrompt.onKeyPressed(key) then return end
     local global=MainScreen.instance and MainScreen.instance.saveManagerGlobalMods
     if global and global:isReallyVisible() then global:keyboard(key);return end
     local browser = MainScreen.instance and MainScreen.instance.saveManagerBrowser

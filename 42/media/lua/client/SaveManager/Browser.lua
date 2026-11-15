@@ -3,6 +3,7 @@ require "ISUI/ISComboBox"
 require "ISUI/ISTextEntryBox"
 require "ISUI/ISModalDialog"
 require "SaveManager/Model"
+require "SaveManager/LoadPrompt"
 require "SaveManager/ModScreen"
 require "SaveManager/UI"
 require "SaveManager/AppearanceStore"
@@ -550,6 +551,23 @@ function B:onResolutionChange()
         self.modScreen:onResolutionChange()
     end
 end
+function B:clickPlay()
+    local save = self:selectedSave()
+    if not save then return end
+    local gameMode, saveName = save.gameMode, save.saveName
+    self.searchEntry:unfocus()
+    SaveManagerLoadPrompt.request(save.folder, function()
+        self:setVisible(false)
+        local main = MainScreen.instance
+        main.bottomPanel:setVisible(true)
+        if self.joyfocus then
+            self.joyfocus.focus = main
+            updateJoypadFocus(self.joyfocus)
+        end
+        MainScreen.continueLatestSave(gameMode, saveName)
+    end, self)
+end
+
 function B:onOptionMouseDown(button, x, y)
     if self.modal and self.modal:isVisible() then return end
     local save = self:selectedSave()

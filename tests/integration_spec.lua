@@ -27,6 +27,7 @@ local nativeScreen={}
 local created=0
 local rendered,warmed=0,0
 SaveManagerPreviewWarmup={tick=function() warmed=warmed+1 end}
+SaveManagerLoadPrompt={onKeyPressed=function() return false end}
 MainScreen={
     instantiate=function() end,
     prerender=function() rendered=rendered+1 end,
@@ -134,4 +135,29 @@ MainScreen.instance=empty;empty.saveManagerGlobalMods=nil
 SaveManagerModScreen.new=function() error('editor construction failed') end
 count=#menuCalls;MainScreen.onMenuItemMouseDownMainMenu({internal='MODS'},0,0)
 assert(#menuCalls==count+1 and menuCalls[#menuCalls].item.internal=='MODS')
+
+local pendingLoad, requests
+requests=0
+SaveManagerLoadPrompt.request=function(folder,callback)
+    assert(folder=='Sandbox/Latest')
+    pendingLoad=callback
+    requests=requests+1
+end
+getFileSeparator=function() return '/' end
+MainScreen.latestSaveGameMode='Sandbox'
+MainScreen.latestSaveWorld='Latest'
+empty.delay=0
+local latest={internal='LATESTSAVE'}
+count=#menuCalls
+MainScreen.onMenuItemMouseDownMainMenu(latest,0,0)
+assert(requests==1 and #menuCalls==count, 'Continue must wait for confirmation')
+pendingLoad()
+assert(#menuCalls==count+1 and menuCalls[#menuCalls].item==latest)
+MainScreen.latestSaveWorld='Other'
+pendingLoad()
+assert(#menuCalls==count+1, 'An old confirmation must not load a different latest save')
+SaveManagerLoadPrompt.modal={}
+MainScreen.onMenuItemMouseDownMainMenu(latest,0,0)
+assert(requests==1 and #menuCalls==count+1, 'The prompt must block menu actions behind it')
+SaveManagerLoadPrompt.modal=nil
 print('Save Manager integration checks passed')

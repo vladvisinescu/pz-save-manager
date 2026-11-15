@@ -116,6 +116,23 @@ query='';b:rebuild()
 assert(#b.listbox.items==1)
 assert(MainScreen.instance.loadOption:isVisible() and MainScreen.instance.hasSaveFiles, 'Load stays available while saves remain')
 
+local pendingPlay
+SaveManagerLoadPrompt={request=function(folder,callback,browser)
+    assert(folder=='Sandbox/A' and browser==b)
+    pendingPlay=callback
+end}
+local loaded
+MainScreen.continueLatestSave=function(mode,name) loaded={mode,name} end
+MainScreen.instance.bottomPanel=visible(false)
+b:setVisible(true)
+b:clickPlay()
+assert(b.visible and not loaded, 'Play must keep the browser open until confirmation')
+b.listbox.selected=0
+pendingPlay()
+assert(not b.visible and MainScreen.instance.bottomPanel.visible)
+assert(loaded[1]=='Survival' and loaded[2]=='A', 'Play must load the save named at confirmation time')
+b.listbox.selected=1
+
 -- Keyboard shortcuts cannot navigate behind confirmation or fire while typing.
 Keyboard={KEY_DOWN=1,KEY_UP=2,KEY_S=3,KEY_DELETE=4,KEY_ESCAPE=5}
 local deleteClicks=0
