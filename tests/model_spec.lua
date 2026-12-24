@@ -65,6 +65,8 @@ local brandSave={activeMods=membership({'KnoxDeck','ZomBoy','RVInteriorRepair','
 local brands=M.brands(brandSave)
 assert(#brands==3 and brands[1].name=='Zom-Boy' and brands[2].name=='Nomad Wheels' and brands[3].name=='Knox Deck')
 assert(#M.brands({activeMods=membership({'RadialReach'})})==1)
+assert(M.brands({activeMods=membership({'NomadWheels'})})[1].name=='Nomad Wheels')
+assert(#M.brands({activeMods=membership({'NomadWheels','RVInteriorRepair'})})==1)
 local extendedIDs={'CamperVanUI','KnoxCourier','GunsOfMarz','MarzGuns','1VCESTANDARD',
     'KI5campers','82porsche911','KI5trailers','Authentic Z - Current','AuthenticZLite','AuthenticZBackpacks+',
     'VB_CommonSense','BB_CommonSense'}

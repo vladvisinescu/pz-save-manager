@@ -21,17 +21,29 @@ end
 function P.read()
     local file
     local ok, result = pcall(function()
-        file = getFileReader(filename, true)
-        if not file then return nil end
         local library = {presets={}, lines={}}
         local bytes = 0
-        local line = file:readLine()
-        while line~=nil do
+        local function collect(line)
             bytes=bytes+#line
-            if bytes>1048576 then return nil end
+            if bytes>1048576 then return false end
             library.lines[#library.lines+1]=line
             local name, ids = parse(line)
             if name and not (#library.lines==1 and name=="!fav!") then library.presets[name]=ids end
+            return true
+        end
+        -- 42.23 isolates the legacy file functions in per-mod storage.
+        -- Use the same handle as ModSelector and never retry a failure privately.
+        if GameFile and GameFile.MOD_LIST_SETTINGS then
+            for _,line in iter(GameFile.MOD_LIST_SETTINGS:lines()) do
+                if not collect(line) then return nil end
+            end
+            return library
+        end
+        file = getFileReader(filename, true)
+        if not file then return nil end
+        local line = file:readLine()
+        while line~=nil do
+            if not collect(line) then return nil end
             line=file:readLine()
         end
         return library
@@ -81,7 +93,11 @@ function P.write(name, ids, overwrite)
     if ids then lines[#lines+1]=P.share(name,ids):gsub("\n$", "") end
     local file
     local ok, written = pcall(function()
-        file=getFileWriter(filename,true,false)
+        if GameFile and GameFile.MOD_LIST_SETTINGS then
+            file=GameFile.MOD_LIST_SETTINGS:writer()
+        else
+            file=getFileWriter(filename,true,false)
+        end
         return file and file:write(table.concat(lines,"\n").."\n")~=false
     end)
     local closed = true

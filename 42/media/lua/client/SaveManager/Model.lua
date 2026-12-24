@@ -5,7 +5,7 @@ local M = SaveManagerModel
 -- other mods' Lua. Keep upstream RV Interior separate from the author's fork.
 local brands = {
     {ids={"ZomBoy"},name="Zom-Boy",color={0.56,0.72,0.59}},
-    {ids={"RVInteriorRepair"},name="Nomad Wheels",color={0.72,0.65,0.49}},
+    {ids={"NomadWheels","RVInteriorRepair"},name="Nomad Wheels",color={0.72,0.65,0.49}},
     {ids={"KnoxDeck","RadialReach"},name="Knox Deck",color={0.54,0.66,0.75}},
     {ids={"CamperVanUI"},name="Camper Van UI",color={0.65,0.72,0.56}},
     {ids={"KnoxCourier"},name="Knox Courier",color={0.64,0.65,0.75}},

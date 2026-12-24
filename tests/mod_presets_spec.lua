@@ -85,3 +85,37 @@ contents='!fav!:\nHuge:'..string.rep('x',1048576)..'\n'
 before=writes;assert(not P.read() and not P.write('Safe',{},true) and writes==before)
 assert(closes>0 and reads>writes)
 print('Shared native preset storage, import/export, favourites and failure checks passed')
+
+-- Build 42.23 redirects getFileReader/Writer to each mod's private folder.
+-- Only the GameFile handle reaches the library used by Vanilla Mods.
+local shared={'!fav!:vanilla;', 'Base:First;'}
+local nativeWrites=0
+local oldReads,oldWrites=reads,writes
+local native={}
+GameFile={MOD_LIST_SETTINGS=native}
+function native:lines()
+    if readFailure then error('native read failed') end
+    return shared
+end
+iter=ipairs
+function native:writer()
+    if writeFailure then return nil end
+    nativeWrites=nativeWrites+1
+    return {write=function(_,data)
+        shared={}
+        for line in data:gmatch('([^\n]*)\n') do shared[#shared+1]=line end
+    end,close=function() end}
+end
+assert(assert(P.read()).presets.Base[1]=='First')
+assert(P.write('Other',{'Second'},false))
+assert(shared[1]=='!fav!:vanilla;' and shared[3]=='Other:Second;')
+shared[4]='Vanilla edit:Third;'
+assert(P.write('Other',nil,true))
+assert(shared[3]=='Vanilla edit:Third;' and nativeWrites==2)
+readFailure=true
+assert(not P.write('Fail',{},false) and nativeWrites==2)
+readFailure=nil
+writeFailure=true
+assert(not P.write('Fail',{},false))
+assert(reads==oldReads and writes==oldWrites,'must not fall back to private presets')
+print('Build 42.23 shared preset library and failure isolation passed')
