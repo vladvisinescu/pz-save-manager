@@ -1,4 +1,4 @@
-"""Prepare a fresh, hidden Save Manager Workshop folder without publishing."""
+"""Stage an update for the existing Save Manager Workshop item without uploading."""
 from pathlib import Path
 import argparse
 import shutil
@@ -18,8 +18,10 @@ def stage(workshop):
         raise FileExistsError(f'Preserve the existing item and its Workshop ID at {dest}')
     assets = ROOT / 'workshop'
     meta = (assets / 'workshop.txt').read_text().splitlines()
-    if [v for v in meta if v.startswith('visibility=')] != ['visibility=private']:
-        raise ValueError('Only Hidden staging is supported')
+    if [v for v in meta if v.startswith('id=')] != ['id=3862391218']:
+        raise ValueError('Expected the existing Save Manager Workshop ID 3862391218')
+    if [v for v in meta if v.startswith('visibility=')] != ['visibility=public']:
+        raise ValueError('Expected public visibility for the released item')
     png = (assets / 'preview.png').read_bytes()
     if (png[:8] != b'\x89PNG\r\n\x1a\n' or len(png) > 1_000_000 or
             struct.unpack('>II', png[16:24]) != (256, 256)):

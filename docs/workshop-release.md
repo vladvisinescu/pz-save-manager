@@ -1,6 +1,6 @@
 # Save Manager Workshop release
 
-[Workshop item 3862391218](https://steamcommunity.com/sharedfiles/filedetails/?id=3862391218) is the existing item for `PZSaveManager`. The first upload on 24 December 2026 is Hidden. Keep it Hidden until Vlad confirms his Steam Deck playtest and approves public release.
+[Workshop item 3862391218](https://steamcommunity.com/sharedfiles/filedetails/?id=3862391218) is public. On 24 December 2026, Vlad confirmed the Steam Deck playtest and approved publication. The release retained the tested files, cover and gallery. The signed-out page showed the updated compatibility line and the Subscribe button.
 
 ## Mac audit on 42.23.0 (bda9fe80f6)
 
@@ -17,9 +17,11 @@ The game validated the staged package and created the Hidden ID. Steamworks comp
 
 The [cover](../workshop/preview.png) is an AI-assisted design based on the actual test survivor. The gallery contains game captures of the [browser](../workshop/gallery/01-saves.png), [draft review](../workshop/gallery/02-review.png) and [presets](../workshop/gallery/03-presets.png). The editor screenshots use test presets and local mod metadata.
 
-To reproduce the package, run `python3 scripts/stage-workshop.py /path/to/Workshop` with a fresh destination. The script copies tracked runtime paths from the working tree, verifies the copies and retains the private item ID. It refuses to overwrite a staged item. Keep gallery images outside Contents. Recheck visibility before future uploads.
+To reproduce the package, run `python3 scripts/stage-workshop.py /path/to/Workshop` with a fresh destination. The script copies tracked runtime paths from the working tree, verifies the copies and checks the public visibility and existing item ID. It refuses to overwrite a staged item. Keep gallery images outside Contents. Staging does not upload anything.
 
-## Steam Deck acceptance
+## Steam Deck acceptance and retest steps
+
+The Deck log confirmed that Build 42.23.0 loaded Save Manager from the Workshop download. After the playtest, the regular Steam entry returned to its original blank launch options. The isolated test world remains available for future checks.
 
 1. Use the regular Steam entry for Project Zomboid under Proton. Temporarily append `-cachedir=C:/SMTest` to its launch options. Preserve any previous options. Avoid running two cachedir options at once.
 2. Restart and choose Load. The test profile should show only Doyle Tiller in Rosewood. Stop if your normal saves appear. This profile has a separate world and no local mod directory for Save Manager.
@@ -27,4 +29,4 @@ To reproduce the package, run `python3 scripts/stage-workshop.py /path/to/Worksh
 4. Play Rosewood, pick up a supported item such as a weapon, then quit normally. Restart with the same option and check the character, equipment and controls at 1280×800. The first run may show a thumbnail until a local save captures the outfit.
 5. Restore the original launch options after testing. Record any issues before deciding on publication.
 
-Windows, long sessions, large mod packs and physical Deck controls have not been verified. After approval, change visibility on the existing item and verify public access separately.
+Windows, long sessions and large mod packs remain unverified.
